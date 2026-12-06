@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import AbstractUser, UserManager
 from clients.models import Client
+from cloudinary.models import CloudinaryField
 
 class CustomUserManager(UserManager):
 
@@ -22,13 +23,21 @@ class User(AbstractUser):
         PROJECT_MANAGER = 'PROJECT_MANAGER', 'Project Manager'
         EMPLOYEE = 'EMPLOYEE', 'Employee'
         CLIENT = 'CLIENT', 'Client'
+    
+    profile_picture = CloudinaryField(
+        'image',
+        folder='worksphere/profile_pictures',
+        default='avatar_wjoxgh',
 
+        blank=True,
+        null=True
+    )
     email = models.EmailField(unique=True)
 
     role = models.CharField(
         max_length=20,
         choices=Role.choices,
-        default=Role.EMPLOYEE
+        default=Role.CLIENT
     )
 
     phone = models.CharField(
@@ -37,18 +46,26 @@ class User(AbstractUser):
         null=True
     )
     client = models.ForeignKey(
-    Client,
-    on_delete=models.SET_NULL,
-    null=True,
-    blank=True,
-    related_name='users'
-)
+        Client,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='users'
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
 
     objects = CustomUserManager()
+
+    def clean(self):
+        super().clean()
+
+        if self.role != self.Role.CLIENT and self.client is not None:
+            raise models.ValidationError({
+                'client': 'Only Client users can be assigned to a company.'
+            })
 
     def __str__(self):
         return f"{self.username} ({self.role})"

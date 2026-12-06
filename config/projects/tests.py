@@ -1,3 +1,4 @@
+
 from datetime import date, timedelta
 
 from django.urls import reverse
@@ -84,10 +85,12 @@ class ProjectAPITestCase(APITestCase):
             client=self.other_company,
         )
 
+        # Existing project
         self.project = Project.objects.create(
             name="WorkSphere Development",
             description="Develop WorkSphere backend",
             client=self.client_company,
+            client_user=self.client_user,
             project_manager=self.manager,
             start_date=date.today(),
             deadline=date.today() + timedelta(days=30),
@@ -112,7 +115,9 @@ class ProjectAPITestCase(APITestCase):
         data.update(overrides)
         return data
 
-    # Create Tests
+    # --------------------------------------------------
+    # CREATE TESTS
+    # --------------------------------------------------
 
     def test_admin_can_create_project(self):
         self.client.force_authenticate(user=self.admin)
@@ -123,12 +128,16 @@ class ProjectAPITestCase(APITestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
+
         self.assertTrue(
             Project.objects.filter(name="New Project").exists()
         )
 
-    def test_manager_can_create_own_project(self):
+    def test_manager_cannot_create_project(self):
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.post(
@@ -137,18 +146,26 @@ class ProjectAPITestCase(APITestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
 
-    def test_manager_cannot_assign_project_to_another_manager(self):
+    def test_manager_cannot_create_project_with_another_manager(self):
         self.client.force_authenticate(user=self.manager)
 
         response = self.client.post(
             self.url,
-            self.project_data(project_manager=self.manager2.id),
+            self.project_data(
+                project_manager=self.manager2.id
+            ),
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
 
     def test_employee_cannot_create_project(self):
         self.client.force_authenticate(user=self.employee)
@@ -159,16 +176,25 @@ class ProjectAPITestCase(APITestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
 
-    # Read and Role-based Queryset Tests
+    # --------------------------------------------------
+    # READ AND ROLE-BASED QUERYSET TESTS
+    # --------------------------------------------------
 
     def test_admin_can_view_all_projects(self):
         self.client.force_authenticate(user=self.admin)
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
         self.assertEqual(response.data['count'], 1)
 
     def test_manager_can_view_own_projects(self):
@@ -176,7 +202,11 @@ class ProjectAPITestCase(APITestCase):
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
         self.assertEqual(response.data['count'], 1)
 
     def test_employee_can_view_assigned_projects(self):
@@ -184,7 +214,11 @@ class ProjectAPITestCase(APITestCase):
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
         self.assertEqual(response.data['count'], 1)
 
     def test_client_can_view_own_company_projects(self):
@@ -192,7 +226,11 @@ class ProjectAPITestCase(APITestCase):
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
         self.assertEqual(response.data['count'], 1)
 
     def test_client_cannot_view_other_company_projects(self):
@@ -200,10 +238,16 @@ class ProjectAPITestCase(APITestCase):
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
         self.assertEqual(response.data['count'], 0)
 
-    # Update and Delete Tests
+    # --------------------------------------------------
+    # UPDATE AND DELETE TESTS
+    # --------------------------------------------------
 
     def test_admin_can_update_project(self):
         self.client.force_authenticate(user=self.admin)
@@ -219,10 +263,17 @@ class ProjectAPITestCase(APITestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
 
         self.project.refresh_from_db()
-        self.assertEqual(self.project.name, "Updated Project")
+
+        self.assertEqual(
+            self.project.name,
+            "Updated Project"
+        )
 
     def test_employee_cannot_update_project(self):
         self.client.force_authenticate(user=self.employee)
@@ -238,7 +289,10 @@ class ProjectAPITestCase(APITestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
 
     def test_employee_cannot_delete_project(self):
         self.client.force_authenticate(user=self.employee)
@@ -250,9 +304,14 @@ class ProjectAPITestCase(APITestCase):
 
         response = self.client.delete(url)
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
 
-    # Validation Tests
+    # --------------------------------------------------
+    # VALIDATION TESTS
+    # --------------------------------------------------
 
     def test_deadline_cannot_be_before_start_date(self):
         self.client.force_authenticate(user=self.admin)
@@ -265,7 +324,10 @@ class ProjectAPITestCase(APITestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
     def test_inactive_client_cannot_be_assigned(self):
         inactive_company = Client.objects.create(
@@ -281,24 +343,36 @@ class ProjectAPITestCase(APITestCase):
 
         response = self.client.post(
             self.url,
-            self.project_data(client=inactive_company.id),
+            self.project_data(
+                client=inactive_company.id
+            ),
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
     def test_non_employee_cannot_be_assigned_as_employee(self):
         self.client.force_authenticate(user=self.admin)
 
         response = self.client.post(
             self.url,
-            self.project_data(employees=[self.manager.id]),
+            self.project_data(
+                employees=[self.manager.id]
+            ),
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
-    # Notification Test
+    # --------------------------------------------------
+    # NOTIFICATION TEST
+    # --------------------------------------------------
 
     def test_project_creation_sends_notifications(self):
         self.client.force_authenticate(user=self.admin)
@@ -309,7 +383,10 @@ class ProjectAPITestCase(APITestCase):
             format='json'
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
         self.assertTrue(
             Notification.objects.filter(
@@ -325,10 +402,11 @@ class ProjectAPITestCase(APITestCase):
             ).exists()
         )
 
-            # Audit Log Tests
+    # --------------------------------------------------
+    # AUDIT LOG TESTS
+    # --------------------------------------------------
 
     def test_project_creation_creates_audit_log(self):
-
         self.client.force_authenticate(user=self.admin)
 
         response = self.client.post(
@@ -354,7 +432,6 @@ class ProjectAPITestCase(APITestCase):
         )
 
     def test_project_update_creates_audit_log(self):
-
         self.client.force_authenticate(user=self.admin)
 
         url = reverse(
@@ -383,7 +460,6 @@ class ProjectAPITestCase(APITestCase):
         )
 
     def test_project_delete_creates_audit_log(self):
-
         self.client.force_authenticate(user=self.admin)
 
         project_id = self.project.id

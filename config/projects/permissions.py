@@ -8,13 +8,36 @@ class ProjectPermission(BasePermission):
         if not request.user.is_authenticated:
             return False
 
+        user_role = request.user.role
+
+        # All authenticated roles can access GET requests.
+        # Actual data access is restricted by get_queryset().
         if request.method in SAFE_METHODS:
             return True
 
-        return request.user.role in [
-            "ADMIN",
-            "PROJECT_MANAGER"
-        ]
+        # Admin can create, update and delete projects.
+        if user_role == "ADMIN":
+            return True
+
+        # Project Manager can update only assigned projects.
+        if user_role == "PROJECT_MANAGER":
+            return view.action in ["update", "partial_update"]
+
+        # Employees and Clients cannot modify projects.
+        return False
+
+    def has_object_permission(self, request, view, obj):
+
+        if request.method in SAFE_METHODS:
+            return True
+
+        if request.user.role == "ADMIN":
+            return True
+
+        if request.user.role == "PROJECT_MANAGER":
+            return obj.project_manager == request.user
+
+        return False
 
 
 class ProjectRequestPermission(BasePermission):
@@ -26,14 +49,26 @@ class ProjectRequestPermission(BasePermission):
 
         user_role = request.user.role
 
+        # Admin can access all Project Request actions.
         if user_role == "ADMIN":
             return True
 
+        # Client can view, create and resubmit own requests.
         if user_role == "CLIENT":
 
             if request.method in SAFE_METHODS:
                 return True
 
             return view.action in ["create", "resubmit"]
+
+        return False
+
+    def has_object_permission(self, request, view, obj):
+
+        if request.user.role == "ADMIN":
+            return True
+
+        if request.user.role == "CLIENT":
+            return obj.requested_by_id == request.user.id
 
         return False

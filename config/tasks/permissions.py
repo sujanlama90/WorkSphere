@@ -1,3 +1,4 @@
+
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
@@ -8,24 +9,31 @@ class TaskPermission(BasePermission):
         if not request.user.is_authenticated:
             return False
 
-        if request.user.role == 'ADMIN':
+        user_role = request.user.role
+
+        if user_role == 'ADMIN':
             return True
 
-        if request.user.role == 'PROJECT_MANAGER':
-            return True
-
-        if request.user.role == 'EMPLOYEE':
+        if user_role == 'PROJECT_MANAGER':
             return view.action in [
                 'list',
                 'retrieve',
-                'partial_update'
+                'create',
+                'update',
+                'partial_update',
             ]
 
-        # Client can only view tasks
-        if request.user.role == 'CLIENT':
+        if user_role == 'EMPLOYEE':
             return view.action in [
                 'list',
-                'retrieve'
+                'retrieve',
+                'partial_update',
+            ]
+
+        if user_role == 'CLIENT':
+            return view.action in [
+                'list',
+                'retrieve',
             ]
 
         return False
@@ -34,15 +42,12 @@ class TaskPermission(BasePermission):
 
         user = request.user
 
-        # Admin can do everything
         if user.role == 'ADMIN':
             return True
 
-        # Project Manager can manage tasks in own projects
         if user.role == 'PROJECT_MANAGER':
             return obj.project.project_manager == user
 
-        # Employee can view and update only assigned tasks
         if user.role == 'EMPLOYEE':
 
             if obj.assigned_to != user:
@@ -51,22 +56,17 @@ class TaskPermission(BasePermission):
             if request.method in SAFE_METHODS:
                 return True
 
-            # Employee can only update task status
-            if request.method in ['PUT', 'PATCH']:
+            if request.method == 'PATCH':
                 return set(request.data.keys()) == {'status'}
 
             return False
 
-        # Client can only view tasks of own company
         if user.role == 'CLIENT':
 
             if request.method not in SAFE_METHODS:
                 return False
 
-            return (
-                user.client is not None
-                and obj.project.client == user.client
-            )
+            return obj.project.client_user == user
 
         return False
 
@@ -80,11 +80,9 @@ class CommentPermission(BasePermission):
 
         user = request.user
 
-        # Admin can manage all comments
         if user.role == 'ADMIN':
             return True
 
-        # Check whether user can access this task
         if user.role == 'PROJECT_MANAGER':
             allowed = obj.task.project.project_manager == user
 
@@ -92,10 +90,7 @@ class CommentPermission(BasePermission):
             allowed = obj.task.assigned_to == user
 
         elif user.role == 'CLIENT':
-            allowed = (
-                user.client is not None
-                and obj.task.project.client == user.client
-            )
+            allowed = obj.task.project.client_user == user
 
         else:
             return False
@@ -103,12 +98,11 @@ class CommentPermission(BasePermission):
         if not allowed:
             return False
 
-        # Everyone with task access can view comments
         if request.method in SAFE_METHODS:
             return True
 
-        # Only comment owner can edit or delete
         return obj.user == user
+
 
 class TaskAttachmentPermission(BasePermission):
 
@@ -129,10 +123,7 @@ class TaskAttachmentPermission(BasePermission):
             allowed = obj.task.assigned_to == user
 
         elif user.role == 'CLIENT':
-            allowed = (
-                user.client is not None
-                and obj.task.project.client == user.client
-            )
+            allowed = obj.task.project.client_user == user
 
         else:
             return False
@@ -146,33 +137,27 @@ class TaskAttachmentPermission(BasePermission):
         return obj.uploaded_by == user
 
 
-
 class TaskActivityPermission(BasePermission):
 
     def has_permission(self, request, view):
+        # Allow authenticated users to reach the view.
+        # Unsupported methods are handled by http_method_names.
         return request.user.is_authenticated
 
     def has_object_permission(self, request, view, obj):
 
         user = request.user
 
-        # Admin can view all activities
         if user.role == 'ADMIN':
             return True
 
-        # Project Manager: own projects only
         if user.role == 'PROJECT_MANAGER':
             return obj.task.project.project_manager == user
 
-        # Employee: assigned tasks only
         if user.role == 'EMPLOYEE':
             return obj.task.assigned_to == user
 
-        # Client: own company projects only
         if user.role == 'CLIENT':
-            return (
-                user.client is not None
-                and obj.task.project.client == user.client
-            )
+            return obj.task.project.client_user == user
 
         return False

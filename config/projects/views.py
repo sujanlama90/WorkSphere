@@ -1,9 +1,12 @@
+
 from django.db import transaction
+
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import status
+
 from django_filters.rest_framework import DjangoFilterBackend
 
 from .models import Project, ProjectRequest
@@ -12,12 +15,15 @@ from .serializers import (
     ProjectRequestSerializer,
     ProjectRequestReviewSerializer,
 )
+
 from .permissions import ProjectPermission, ProjectRequestPermission
 from accounts.models import User
 from notifications.models import Notification
 from audit_logs.utils import create_audit_log
+from core.email_service import send_work_sphere_email
 
 
+# Project ViewSet
 class ProjectViewSet(ModelViewSet):
 
     serializer_class = ProjectSerializer
@@ -31,6 +37,8 @@ class ProjectViewSet(ModelViewSet):
 
     filterset_fields = [
         'client',
+        'client_user',
+        'project_type',
         'project_manager',
         'employees',
         'status',
@@ -58,22 +66,22 @@ class ProjectViewSet(ModelViewSet):
 
         user = self.request.user
 
-        if user.role == "ADMIN":
+        if user.role == User.Role.ADMIN:
             return Project.objects.all().order_by('-created_at')
 
-        if user.role == "PROJECT_MANAGER":
+        if user.role == User.Role.PROJECT_MANAGER:
             return Project.objects.filter(
                 project_manager=user
             ).order_by('-created_at')
 
-        if user.role == "EMPLOYEE":
+        if user.role == User.Role.EMPLOYEE:
             return Project.objects.filter(
                 employees=user
             ).order_by('-created_at')
 
-        if user.role == "CLIENT":
+        if user.role == User.Role.CLIENT:
             return Project.objects.filter(
-                client=user.client
+                client_user=user
             ).order_by('-created_at')
 
         return Project.objects.none()
@@ -113,7 +121,46 @@ class ProjectViewSet(ModelViewSet):
                 notification_type=Notification.NotificationType.PROJECT
             )
 
+        # Email to Project Manager
+        manager = project.project_manager
+
+        if manager and manager.is_active and manager.email:
+
+            transaction.on_commit(
+                lambda: send_work_sphere_email(
+                    subject="New Project Assigned - WorkSphere",
+                    title="New Project Assigned",
+                    message=(
+                        f"You have been assigned as Project Manager "
+                        f"for the project '{project.name}'."
+                    ),
+                    recipient_email=manager.email,
+                    name=manager.first_name or manager.username,
+                )
+            )
+
+        # Email to Client User
+        client_user = project.client_user
+
+        if client_user and client_user.is_active and client_user.email:
+
+            transaction.on_commit(
+                lambda: send_work_sphere_email(
+                    subject="Your Project Has Been Assigned - WorkSphere",
+                    title="Your Project Has Been Assigned",
+                    message=(
+                        f"Your project '{project.name}' has been created "
+                        f"and assigned to a Project Manager."
+                    ),
+                    recipient_email=client_user.email,
+                    name=client_user.first_name or client_user.username,
+                )
+            )
+
     def perform_update(self, serializer):
+
+        project = serializer.instance
+        old_status = project.status
 
         project = serializer.save()
 
@@ -123,6 +170,47 @@ class ProjectViewSet(ModelViewSet):
             instance=project,
             description=f"Updated project '{project.name}'."
         )
+
+        # Send notification and email only when status changes
+        # from another status to COMPLETED.
+        if (
+            old_status != Project.Status.COMPLETED
+            and project.status == Project.Status.COMPLETED
+        ):
+
+            client_user = project.client_user
+
+            if client_user and client_user.is_active:
+
+                Notification.objects.create(
+                    recipient=client_user,
+                    actor=self.request.user,
+                    title="Project Completed",
+                    message=(
+                        f"Your project '{project.name}' "
+                        f"has been completed successfully."
+                    ),
+                    notification_type=Notification.NotificationType.PROJECT
+                )
+
+                if client_user.email:
+
+                    transaction.on_commit(
+                        lambda: send_work_sphere_email(
+                            subject="Project Completed - WorkSphere",
+                            title="Your Project Has Been Completed!",
+                            message=(
+                                f"We are pleased to inform you that your "
+                                f"project '{project.name}' has been "
+                                f"completed successfully."
+                            ),
+                            recipient_email=client_user.email,
+                            name=(
+                                client_user.first_name
+                                or client_user.username
+                            ),
+                        )
+                    )
 
     def perform_destroy(self, instance):
 
@@ -155,12 +243,12 @@ class ProjectRequestViewSet(ModelViewSet):
 
         user = self.request.user
 
-        if user.role == "ADMIN":
+        if user.role == User.Role.ADMIN:
             return ProjectRequest.objects.all().order_by('-created_at')
 
-        if user.role == "CLIENT" and user.client:
+        if user.role == User.Role.CLIENT and user.client:
             return ProjectRequest.objects.filter(
-                client=user.client
+                requested_by=user
             ).order_by('-created_at')
 
         return ProjectRequest.objects.none()
@@ -208,9 +296,13 @@ class ProjectRequestViewSet(ModelViewSet):
         review_serializer.is_valid(raise_exception=True)
 
         new_status = review_serializer.validated_data['status']
+
         feedback = review_serializer.validated_data.get(
             'admin_feedback', ''
         )
+
+        manager = None
+        manager_email_message = ""
 
         with transaction.atomic():
 
@@ -246,7 +338,9 @@ class ProjectRequestViewSet(ModelViewSet):
                 project = Project.objects.create(
                     name=project_request.name,
                     description=project_request.description,
+                    project_type=project_request.project_type,
                     client=project_request.client,
+                    client_user=project_request.requested_by,
                     project_manager=manager,
                     start_date=project_request.expected_start_date,
                     deadline=project_request.expected_deadline,
@@ -264,6 +358,11 @@ class ProjectRequestViewSet(ModelViewSet):
                         f"'{project.name}'."
                     ),
                     notification_type=Notification.NotificationType.PROJECT
+                )
+
+                manager_email_message = (
+                    f"You have been assigned as Project Manager "
+                    f"for the project '{project.name}'."
                 )
 
                 create_audit_log(
@@ -294,34 +393,54 @@ class ProjectRequestViewSet(ModelViewSet):
                 )
             )
 
-            # Notify Client users belonging to this company
+            # Notify only the Client User who submitted the request
             client_users = User.objects.filter(
-                client=project_request.client,
+                id=project_request.requested_by_id,
                 role=User.Role.CLIENT,
                 is_active=True
             )
 
             if new_status == ProjectRequest.Status.APPROVED:
+
                 title = "Project Request Approved"
+
                 message = (
                     f"Your project request '{project_request.name}' "
                     f"has been approved. Your project has been created."
                 )
 
+                email_subject = "Project Request Approved - WorkSphere"
+                email_title = "Your Project Request Has Been Approved!"
+                email_message = message
+
             elif new_status == ProjectRequest.Status.REJECTED:
+
                 title = "Project Request Rejected"
+
                 message = (
                     f"Your project request '{project_request.name}' "
                     f"was rejected. Admin feedback: {feedback}"
                 )
 
+                email_subject = "Project Request Rejected - WorkSphere"
+                email_title = "Project Request Rejected"
+                email_message = message
+
             else:
+
                 title = "More Information Required"
+
                 message = (
                     f"Admin needs more information about your project "
                     f"request '{project_request.name}'. "
                     f"Feedback: {feedback}"
                 )
+
+                email_subject = (
+                    "Additional Information Required - WorkSphere"
+                )
+                email_title = "More Information Required"
+                email_message = message
 
             for client_user in client_users:
 
@@ -332,6 +451,47 @@ class ProjectRequestViewSet(ModelViewSet):
                     message=message,
                     notification_type=Notification.NotificationType.PROJECT
                 )
+
+        # Send emails after successful database transaction
+
+        client_user = project_request.requested_by
+
+        if (
+            client_user
+            and client_user.is_active
+            and client_user.email
+        ):
+
+            transaction.on_commit(
+                lambda: send_work_sphere_email(
+                    subject=email_subject,
+                    title=email_title,
+                    message=email_message,
+                    recipient_email=client_user.email,
+                    name=(
+                        client_user.first_name
+                        or client_user.username
+                    ),
+                )
+            )
+
+        # Project assignment email to Project Manager
+        if (
+            new_status == ProjectRequest.Status.APPROVED
+            and manager
+            and manager.is_active
+            and manager.email
+        ):
+
+            transaction.on_commit(
+                lambda: send_work_sphere_email(
+                    subject="New Project Assigned - WorkSphere",
+                    title="New Project Assigned",
+                    message=manager_email_message,
+                    recipient_email=manager.email,
+                    name=manager.first_name or manager.username,
+                )
+            )
 
         return Response(
             {
@@ -347,7 +507,7 @@ class ProjectRequestViewSet(ModelViewSet):
     @action(detail=True, methods=['post'], url_path='resubmit')
     def resubmit(self, request, pk=None):
 
-        if request.user.role != "CLIENT":
+        if request.user.role != User.Role.CLIENT:
             return Response(
                 {"detail": "Only clients can resubmit requests."},
                 status=status.HTTP_403_FORBIDDEN

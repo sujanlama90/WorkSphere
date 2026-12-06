@@ -1,19 +1,74 @@
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
 from rest_framework.viewsets import ModelViewSet
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
-from .models import Ticket,TicketComment,TicketAttachment,User,TicketPrioritySetting
-from .serializers import TicketSerializer,TicketCommentSerializer,TicketAttachmentSerializer,TicketPrioritySettingSerializer
-from .permissions import TicketPermission,TicketCommentPermission,TicketAttachmentPermission
+
+from .models import (
+    Ticket,
+    TicketComment,
+    TicketAttachment,
+    TicketPrioritySetting
+)
+
+from accounts.models import User
+
+from .serializers import (
+    TicketSerializer,
+    TicketCommentSerializer,
+    TicketAttachmentSerializer,
+    TicketPrioritySettingSerializer
+)
+
+from .permissions import (
+    TicketPermission,
+    TicketCommentPermission,
+    TicketAttachmentPermission
+)
+
 from notifications.models import Notification
-from datetime import timedelta
-from django.utils import timezone
+from core.email_service import send_work_sphere_email
+
+
+def send_ticket_update_email(ticket, client_user):
+    """
+    Send ticket status update email to the ticket creator.
+    """
+
+    if (
+        not client_user
+        or not client_user.is_active
+        or not client_user.email
+    ):
+        return False
+
+    return send_work_sphere_email(
+        subject=f"Support Ticket Updated: {ticket.title}",
+        title="Support Ticket Status Updated!",
+        message=(
+            f"Your support ticket '{ticket.title}' "
+            f"for project '{ticket.project.name}' "
+            f"has been updated. "
+            f"Current status: {ticket.status}. "
+            "Please log in to WorkSphere to view the latest details."
+        ),
+        recipient_email=client_user.email,
+        name=client_user.first_name or client_user.username,
+        action_url=None,
+        action_text="View Ticket",
+    )
+
 
 class TicketViewSet(ModelViewSet):
 
     serializer_class = TicketSerializer
     permission_classes = [TicketPermission]
+
     filterset_fields = [
         'project',
         'created_by',
@@ -57,13 +112,10 @@ class TicketViewSet(ModelViewSet):
                 assigned_to=user
             ).order_by('-created_at')
 
-        # Client can see own company tickets
+        # Client can see only their own project tickets
         if user.role == 'CLIENT':
-            if user.client is None:
-                return Ticket.objects.none()
-
             return Ticket.objects.filter(
-                project__client=user.client
+                project__client_user=user
             ).order_by('-created_at')
 
         return Ticket.objects.none()
@@ -74,36 +126,38 @@ class TicketViewSet(ModelViewSet):
             created_by=self.request.user
         )
 
-        if self.request.user.role == 'CLIENT':
+        # Notify all active Admins except the actor
+        admins = User.objects.filter(
+            role=User.Role.ADMIN,
+            is_active=True
+        ).exclude(
+            id=self.request.user.id
+        )
 
-            # Notify all active Admins
-            admins = User.objects.filter(
-                role=User.Role.ADMIN,
-                is_active=True
+        for admin in admins:
+            Notification.objects.create(
+                recipient=admin,
+                actor=self.request.user,
+                title="New Support Ticket",
+                message=f"A new ticket '{ticket.title}' has been created.",
+                notification_type=Notification.NotificationType.TICKET
             )
 
-            for admin in admins:
-                Notification.objects.create(
-                    recipient=admin,
-                    actor=self.request.user,
-                    title="New Support Ticket",
-                    message=f"A new ticket '{ticket.title}' has been created.",
-                    notification_type=Notification.NotificationType.TICKET
-                )
+        # Notify Project Manager except the actor
+        project_manager = ticket.project.project_manager
 
-            # Notify Project Manager
-            project_manager = ticket.project.project_manager
+        if (
+            project_manager.is_active
+            and project_manager != self.request.user
+        ):
+            Notification.objects.create(
+                recipient=project_manager,
+                actor=self.request.user,
+                title="New Support Ticket",
+                message=f"A new ticket '{ticket.title}' has been created.",
+                notification_type=Notification.NotificationType.TICKET
+            )
 
-            if project_manager.is_active:
-                Notification.objects.create(
-                    recipient=project_manager,
-                    actor=self.request.user,
-                    title="New Support Ticket",
-                    message=f"A new ticket '{ticket.title}' has been created.",
-                    notification_type=Notification.NotificationType.TICKET
-                )
-
-    
     def perform_update(self, serializer):
 
         old_ticket = self.get_object()
@@ -128,7 +182,10 @@ class TicketViewSet(ModelViewSet):
 
             except TicketPrioritySetting.DoesNotExist:
                 raise serializers.ValidationError({
-                    'priority': 'Deadline setting for this priority is not configured.'
+                    'priority': (
+                        'Deadline setting for this priority '
+                        'is not configured.'
+                    )
                 })
 
             new_deadline = timezone.now() + timedelta(
@@ -168,8 +225,19 @@ class TicketViewSet(ModelViewSet):
                     recipient=client_user,
                     actor=self.request.user,
                     title="Ticket Status Updated",
-                    message=f"Your ticket '{ticket.title}' status changed to {new_status}.",
+                    message=(
+                        f"Your ticket '{ticket.title}' "
+                        f"status changed to {new_status}."
+                    ),
                     notification_type=Notification.NotificationType.TICKET
+                )
+
+                # Send email to ticket creator after transaction commits
+                transaction.on_commit(
+                    lambda: send_ticket_update_email(
+                        ticket,
+                        client_user
+                    )
                 )
 
             project_manager = ticket.project.project_manager
@@ -182,16 +250,19 @@ class TicketViewSet(ModelViewSet):
                     recipient=project_manager,
                     actor=self.request.user,
                     title="Ticket Status Updated",
-                    message=f"Ticket '{ticket.title}' status changed to {new_status}.",
+                    message=(
+                        f"Ticket '{ticket.title}' "
+                        f"status changed to {new_status}."
+                    ),
                     notification_type=Notification.NotificationType.TICKET
                 )
-
 
 
 class TicketCommentViewSet(ModelViewSet):
 
     serializer_class = TicketCommentSerializer
     permission_classes = [TicketCommentPermission]
+
     filterset_fields = [
         'ticket',
         'user',
@@ -231,10 +302,10 @@ class TicketCommentViewSet(ModelViewSet):
                 ticket__assigned_to=user
             ).order_by('-created_at')
 
-        # Client can see own company ticket comments
+        # Client can see only own project comments
         if user.role == 'CLIENT':
             return TicketComment.objects.filter(
-                ticket__project__client=user.client
+                ticket__project__client_user=user
             ).order_by('-created_at')
 
         return TicketComment.objects.none()
@@ -292,7 +363,6 @@ class TicketCommentViewSet(ModelViewSet):
             )
 
 
-
 class TicketAttachmentViewSet(ModelViewSet):
 
     serializer_class = TicketAttachmentSerializer
@@ -317,33 +387,91 @@ class TicketAttachmentViewSet(ModelViewSet):
     ordering = ['-uploaded_at']
 
     def get_queryset(self):
+
         user = self.request.user
 
+        # Admin can see all attachments
         if user.role == 'ADMIN':
-            return TicketAttachment.objects.all().order_by('-uploaded_at')
+            return TicketAttachment.objects.all().order_by(
+                '-uploaded_at'
+            )
 
+        # Project Manager can see own project attachments
         if user.role == 'PROJECT_MANAGER':
             return TicketAttachment.objects.filter(
                 ticket__project__project_manager=user
             ).order_by('-uploaded_at')
 
+        # Employee can see assigned ticket attachments
         if user.role == 'EMPLOYEE':
             return TicketAttachment.objects.filter(
                 ticket__assigned_to=user
             ).order_by('-uploaded_at')
 
+        # Client can see own project attachments
         if user.role == 'CLIENT':
-            if user.client is None:
-                return TicketAttachment.objects.none()
-
             return TicketAttachment.objects.filter(
-                ticket__project__client=user.client
+                ticket__project__client_user=user
             ).order_by('-uploaded_at')
 
         return TicketAttachment.objects.none()
 
     def perform_create(self, serializer):
-        serializer.save(uploaded_by=self.request.user)
+
+        attachment = serializer.save(
+            uploaded_by=self.request.user
+        )
+
+        ticket = attachment.ticket
+        actor = self.request.user
+
+        recipients = []
+
+        # 1. Active Admins
+        admins = User.objects.filter(
+            role=User.Role.ADMIN,
+            is_active=True
+        )
+        recipients.extend(admins)
+
+        # 2. Project Manager
+        project_manager = ticket.project.project_manager
+
+        if project_manager and project_manager.is_active:
+            recipients.append(project_manager)
+
+        # 3. Client
+        client_user = ticket.project.client_user
+
+        if client_user and client_user.is_active:
+            recipients.append(client_user)
+
+        # 4. Assigned Employee
+        assigned_employee = ticket.assigned_to
+
+        if assigned_employee and assigned_employee.is_active:
+            recipients.append(assigned_employee)
+
+        # 5. Remove duplicates and exclude uploader
+        unique_recipients = {
+            user.id: user
+            for user in recipients
+            if user != actor
+        }
+
+        # 6. Create notifications
+        for recipient in unique_recipients.values():
+
+            Notification.objects.create(
+                recipient=recipient,
+                actor=actor,
+                title="New Ticket Attachment",
+                message=(
+                    f"A new attachment was uploaded "
+                    f"to ticket '{ticket.title}'."
+                ),
+                notification_type=Notification.NotificationType.TICKET
+            )
 
 
 class TicketPrioritySettingListView(generics.ListAPIView):

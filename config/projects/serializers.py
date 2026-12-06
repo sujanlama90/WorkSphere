@@ -3,6 +3,7 @@ from .models import Project, ProjectRequest
 from accounts.models import User
 
 
+# Project Serializer
 class ProjectSerializer(serializers.ModelSerializer):
 
     employees = serializers.PrimaryKeyRelatedField(
@@ -16,6 +17,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     client_name = serializers.SerializerMethodField()
     project_manager_name = serializers.SerializerMethodField()
+    client_user_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -23,8 +25,11 @@ class ProjectSerializer(serializers.ModelSerializer):
             'id',
             'name',
             'description',
+            'project_type',
             'client',
             'client_name',
+            'client_user',
+            'client_user_name',
             'project_manager',
             'project_manager_name',
             'employees',
@@ -38,6 +43,8 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         read_only_fields = [
             'id',
+            'client_user',
+            'client_user_name',
             'created_at',
             'updated_at',
             'client_name',
@@ -46,7 +53,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def get_client_name(self, obj):
         if obj.client:
-            return getattr(obj.client, 'name', str(obj.client))
+            return obj.client.name
         return None
 
     def get_project_manager_name(self, obj):
@@ -58,6 +65,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         full_name = f"{manager.first_name} {manager.last_name}".strip()
 
         return full_name or manager.username
+
+    def get_client_user_name(self, obj):
+        client_user = obj.client_user
+
+        if not client_user:
+            return None
+
+        return client_user.username
 
     def validate_client(self, value):
         if not value.is_active:
@@ -118,14 +133,22 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    requested_by_name = serializers.CharField(
+        source='requested_by.username',
+        read_only=True
+    )
+
     class Meta:
         model = ProjectRequest
         fields = [
             'id',
             'client',
             'client_name',
+            'requested_by',
+            'requested_by_name',
             'name',
             'description',
+            'project_type',
             'requirements',
             'expected_start_date',
             'expected_deadline',
@@ -141,6 +164,8 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
             'id',
             'client',
             'client_name',
+            'requested_by',
+            'requested_by_name',
             'status',
             'admin_feedback',
             'reviewed_by',
@@ -163,8 +188,14 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         request = self.context.get('request')
+        user = request.user
 
-        client = getattr(request.user, 'client', None)
+        if user.role != User.Role.CLIENT:
+            raise serializers.ValidationError(
+                "Only Client users can submit project requests."
+            )
+
+        client = user.client
 
         if not client:
             raise serializers.ValidationError(
@@ -178,6 +209,7 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
 
         return ProjectRequest.objects.create(
             client=client,
+            requested_by=user,
             **validated_data
         )
 

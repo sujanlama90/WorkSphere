@@ -50,6 +50,16 @@ class ClientAPITestCase(APITestCase):
             description="Software company",
         )
 
+        self.inactive_company = Client.objects.create(
+            name="Inactive Technologies",
+            contact_person="Test Person",
+            email="inactive@example.com",
+            phone="9800000001",
+            address="Kathmandu, Nepal",
+            description="Inactive company",
+            is_active=False,
+        )
+
         self.url = reverse('clients-list')
 
     # Create Tests
@@ -103,6 +113,21 @@ class ClientAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_client_user_cannot_create_client(self):
+        self.client.force_authenticate(user=self.client_user)
+
+        data = {
+            "name": "Client Created Company",
+            "contact_person": "Test Person",
+            "email": "clientcreated@example.com",
+            "phone": "9800000000",
+            "address": "Kathmandu",
+        }
+
+        response = self.client.post(self.url, data)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
     # Read Tests
 
     def test_admin_can_view_clients(self):
@@ -126,12 +151,29 @@ class ClientAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-    def test_client_user_cannot_view_clients(self):
+    def test_client_user_can_view_active_clients(self):
         self.client.force_authenticate(user=self.client_user)
 
         response = self.client.get(self.url)
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        self.assertEqual(response.data['count'], 1)
+
+        company_names = [
+            item['name']
+            for item in response.data['results']
+        ]
+
+        self.assertIn("ABC Technologies", company_names)
+        self.assertNotIn("Inactive Technologies", company_names)
+
+        self.assertTrue(
+            all(
+                item['is_active']
+                for item in response.data['results']
+            )
+        )
 
     # Update Tests
 
@@ -166,10 +208,40 @@ class ClientAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_client_user_cannot_update_client(self):
+        self.client.force_authenticate(user=self.client_user)
+
+        url = reverse(
+            'clients-detail',
+            kwargs={'pk': self.company.id}
+        )
+
+        response = self.client.patch(url, {
+            "name": "Client Updated Company"
+        })
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
     # Delete Tests
 
     def test_manager_cannot_delete_client(self):
         self.client.force_authenticate(user=self.manager)
+
+        url = reverse(
+            'clients-detail',
+            kwargs={'pk': self.company.id}
+        )
+
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.assertTrue(
+            Client.objects.filter(id=self.company.id).exists()
+        )
+
+    def test_client_user_cannot_delete_client(self):
+        self.client.force_authenticate(user=self.client_user)
 
         url = reverse(
             'clients-detail',
@@ -211,15 +283,6 @@ class ClientAPITestCase(APITestCase):
         self.assertEqual(response.data['count'], 1)
 
     def test_filter_inactive_clients(self):
-        Client.objects.create(
-            name="Inactive Company",
-            contact_person="Test Person",
-            email="inactive@company.com",
-            phone="9800000000",
-            address="Kathmandu",
-            is_active=False,
-        )
-
         self.client.force_authenticate(user=self.admin)
 
         response = self.client.get(

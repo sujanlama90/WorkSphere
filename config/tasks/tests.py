@@ -82,6 +82,7 @@ class TaskAPITestCase(APITestCase):
             name="Website Development",
             description="Develop company website",
             client=self.client_obj,
+            client_user=self.client_user,
             project_manager=self.manager,
             start_date=today,
             deadline=today + timedelta(days=30)
@@ -94,6 +95,7 @@ class TaskAPITestCase(APITestCase):
             name="Mobile App",
             description="Develop mobile application",
             client=self.client_obj,
+            client_user=self.client_user,
             project_manager=self.other_manager,
             start_date=today,
             deadline=today + timedelta(days=30)
@@ -975,7 +977,10 @@ class TaskActivityAPITestCase(TaskAPITestCase):
             data
         )
 
-        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED
+        )
 
     def test_activity_cannot_be_updated(self):
 
@@ -998,4 +1003,7 @@ class TaskActivityAPITestCase(TaskAPITestCase):
             {"description": "Updated"}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED
+        )

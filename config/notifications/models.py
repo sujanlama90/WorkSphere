@@ -1,3 +1,4 @@
+
 from django.db import models
 from accounts.models import User
 
@@ -9,6 +10,7 @@ class Notification(models.Model):
         TICKET = 'TICKET', 'Ticket'
         COMMENT = 'COMMENT', 'Comment'
         PROJECT = 'PROJECT', 'Project'
+        JOIN_REQUEST = 'JOIN_REQUEST', 'Join Request'
 
     recipient = models.ForeignKey(
         User,

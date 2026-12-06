@@ -1,8 +1,10 @@
+
 from rest_framework import serializers
 from django.utils import timezone
-from .models import Task
+
+from .models import Task, Comment, TaskAttachment, TaskActivity
 from accounts.models import User
-from .models import Task, Comment, TaskAttachment,TaskActivity
+
 
 class TaskSerializer(serializers.ModelSerializer):
 
@@ -60,13 +62,13 @@ class TaskSerializer(serializers.ModelSerializer):
                     'project': 'You cannot change the project of an existing task.'
                 })
 
-        # Inactive client project validation
+        # Project must belong to an active client
         if project and not project.client.is_active:
             raise serializers.ValidationError({
                 'project': 'Cannot create tasks for an inactive client project.'
             })
 
-        # Project Manager can only create tasks in own projects
+        # Project Manager can only manage own projects
         if (
             user
             and user.role == User.Role.PROJECT_MANAGER
@@ -74,19 +76,17 @@ class TaskSerializer(serializers.ModelSerializer):
             and project.project_manager != user
         ):
             raise serializers.ValidationError({
-                'project': 'You can only create tasks in your own projects.'
+                'project': 'You can only manage tasks in your own projects.'
             })
 
         # Assigned employee must belong to the project
         if assigned_to and project:
-            if not project.employees.filter(
-                id=assigned_to.id
-            ).exists():
+            if not project.employees.filter(id=assigned_to.id).exists():
                 raise serializers.ValidationError({
                     'assigned_to': 'This employee is not assigned to this project.'
                 })
 
-        # Due date validation only when creating a new task
+        # Due date validation when creating a task
         if not self.instance:
             due_date = attrs.get('due_date')
 
@@ -119,7 +119,10 @@ class TaskSerializer(serializers.ModelSerializer):
 
                 if new_status not in allowed_statuses:
                     raise serializers.ValidationError({
-                        'status': 'You can only move TODO to IN_PROGRESS and IN_PROGRESS to IN_REVIEW.'
+                        'status': (
+                            'You can only move TODO to IN_PROGRESS '
+                            'and IN_PROGRESS to IN_REVIEW.'
+                        )
                     })
 
             # Project Manager review workflow
@@ -132,15 +135,22 @@ class TaskSerializer(serializers.ModelSerializer):
                         Task.Status.IN_PROGRESS
                     ]:
                         raise serializers.ValidationError({
-                            'status': 'You can only approve or reject a task under review.'
+                            'status': (
+                                'You can only approve or reject '
+                                'a task under review.'
+                            )
                         })
 
                 elif new_status == Task.Status.COMPLETED:
                     raise serializers.ValidationError({
-                        'status': 'You can only complete a task after reviewing it.'
+                        'status': (
+                            'You can only complete a task '
+                            'after reviewing it.'
+                        )
                     })
 
         return attrs
+
 
 class CommentSerializer(serializers.ModelSerializer):
 
@@ -165,50 +175,57 @@ class CommentSerializer(serializers.ModelSerializer):
         ]
 
     def validate_message(self, value):
+
         if not value.strip():
             raise serializers.ValidationError(
-                "Comment cannot be empty."
+                'Comment cannot be empty.'
             )
+
         return value
 
     def validate(self, attrs):
 
         request = self.context.get('request')
+
         task = attrs.get(
             'task',
             self.instance.task if self.instance else None
         )
 
+        # Task cannot be changed after comment creation
         if self.instance and 'task' in attrs:
             if attrs['task'] != self.instance.task:
                 raise serializers.ValidationError({
                     'task': 'You cannot change the task of an existing comment.'
                 })
 
-        user = request.user
-
-        if user.role == 'ADMIN':
+        if not request:
             return attrs
 
-        if user.role == 'PROJECT_MANAGER':
+        user = request.user
+
+        if user.role == User.Role.ADMIN:
+            return attrs
+
+        if user.role == User.Role.PROJECT_MANAGER:
+
             if task.project.project_manager != user:
                 raise serializers.ValidationError({
                     'task': 'You can only comment on your own projects.'
                 })
 
-        elif user.role == 'EMPLOYEE':
+        elif user.role == User.Role.EMPLOYEE:
+
             if task.assigned_to != user:
                 raise serializers.ValidationError({
                     'task': 'You can only comment on your assigned tasks.'
                 })
 
-        elif user.role == 'CLIENT':
-            if (
-                user.client is None
-                or task.project.client != user.client
-            ):
+        elif user.role == User.Role.CLIENT:
+
+            if task.project.client_user != user:
                 raise serializers.ValidationError({
-                    'task': 'You can only comment on your company projects.'
+                    'task': 'You can only comment on your own projects.'
                 })
 
         else:
@@ -242,45 +259,45 @@ class TaskAttachmentSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
 
         request = self.context.get('request')
-        user = request.user
 
         task = attrs.get(
             'task',
             self.instance.task if self.instance else None
         )
 
-        # Existing attachment को Task change गर्न नदिने
+        # Task cannot be changed after attachment creation
         if self.instance and 'task' in attrs:
             if attrs['task'] != self.instance.task:
                 raise serializers.ValidationError({
                     'task': 'You cannot change the task of an existing attachment.'
                 })
 
-        # Admin can upload to any task
-        if user.role == 'ADMIN':
+        if not request:
             return attrs
 
-        # Project Manager: own project only
-        if user.role == 'PROJECT_MANAGER':
+        user = request.user
+
+        if user.role == User.Role.ADMIN:
+            return attrs
+
+        if user.role == User.Role.PROJECT_MANAGER:
             allowed = task.project.project_manager == user
 
-        # Employee: assigned task only
-        elif user.role == 'EMPLOYEE':
+        elif user.role == User.Role.EMPLOYEE:
             allowed = task.assigned_to == user
 
-        # Client: own company project only
-        elif user.role == 'CLIENT':
-            allowed = (
-                user.client is not None
-                and task.project.client == user.client
-            )
+        elif user.role == User.Role.CLIENT:
+            allowed = task.project.client_user == user
 
         else:
             allowed = False
 
         if not allowed:
             raise serializers.ValidationError({
-                'task': 'You do not have permission to upload an attachment to this task.'
+                'task': (
+                    'You do not have permission to upload '
+                    'an attachment to this task.'
+                )
             })
 
         return attrs

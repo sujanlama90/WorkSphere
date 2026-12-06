@@ -2,6 +2,7 @@ from django.db import models
 from projects.models import Project
 from accounts.models import User
 
+
 class Task(models.Model):
 
     class Status(models.TextChoices):
@@ -54,12 +55,19 @@ class Task(models.Model):
 
     due_date = models.DateField()
 
+    # Tracks whether reminder was sent for the current due date
+    due_reminder_sent_for = models.DateField(
+        null=True,
+        blank=True
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return self.title
+
 
 class Comment(models.Model):
 
@@ -83,6 +91,7 @@ class Comment(models.Model):
 
     def __str__(self):
         return f"Comment by {self.user.username} on {self.task.title}"
+
 
 class TaskAttachment(models.Model):
 

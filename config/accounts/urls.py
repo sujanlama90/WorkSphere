@@ -1,5 +1,5 @@
 from rest_framework.routers import DefaultRouter
-from django.urls import path,include
+from django.urls import path
 from .views import RegisterView,LoginView,UserProfileView,ChangePasswordView,UserViewSet
 from rest_framework_simplejwt.views import TokenRefreshView
 

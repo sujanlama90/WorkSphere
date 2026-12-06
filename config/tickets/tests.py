@@ -11,7 +11,12 @@ from rest_framework import status
 from accounts.models import User
 from clients.models import Client
 from projects.models import Project
-from tickets.models import Ticket, TicketComment, TicketAttachment,TicketPrioritySetting
+from tickets.models import (
+    Ticket,
+    TicketComment,
+    TicketAttachment,
+    TicketPrioritySetting
+)
 from notifications.models import Notification
 
 
@@ -90,24 +95,44 @@ class TicketTestBase(APITestCase):
 
         today = timezone.localdate()
 
+        # Main project belongs to client_user
         self.project = Project.objects.create(
             name="Website Development",
             description="Develop company website",
             client=self.client_obj,
+            client_user=self.client_user,
             project_manager=self.manager,
             start_date=today,
-            deadline=today + timedelta(days=30)
+            deadline=today + timedelta(days=30),
+            status="IN_PROGRESS"
+        )
+
+        self.project.refresh_from_db()
+
+        self.assertEqual(
+            self.project.status,
+            "IN_PROGRESS"
         )
 
         self.project.employees.add(self.employee)
 
+        # Other project belongs to other_client_user
         self.other_project = Project.objects.create(
             name="Mobile Application",
             description="Develop mobile application",
             client=self.other_client_obj,
+            client_user=self.other_client_user,
             project_manager=self.other_manager,
             start_date=today,
-            deadline=today + timedelta(days=30)
+            deadline=today + timedelta(days=30),
+            status="IN_PROGRESS"
+        )
+
+        self.other_project.refresh_from_db()
+
+        self.assertEqual(
+            self.other_project.status,
+            "IN_PROGRESS"
         )
 
         self.other_project.employees.add(self.other_employee)
@@ -148,22 +173,39 @@ class TicketAPITestCase(TicketTestBase):
 
         self.client.force_authenticate(self.client_user)
 
+        self.project.refresh_from_db()
+
         data = {
             "project": self.project.id,
             "title": "New Support Request",
             "description": "I need help with my account."
         }
 
-        response = self.client.post(self.ticket_url, data)
+        response = self.client.post(
+            self.ticket_url,
+            data,
+            format="json"
+        )
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_201_CREATED
+            status.HTTP_201_CREATED,
+            msg=f"Ticket creation failed: {response.data}"
         )
 
-        ticket = Ticket.objects.get(title="New Support Request")
+        ticket = Ticket.objects.get(
+            title="New Support Request"
+        )
 
-        self.assertEqual(ticket.created_by, self.client_user)
+        self.assertEqual(
+            ticket.created_by,
+            self.client_user
+        )
+
+        self.assertEqual(
+            ticket.project,
+            self.project
+        )
 
         self.assertTrue(
             Notification.objects.filter(

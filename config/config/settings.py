@@ -13,6 +13,8 @@ import os
 from decouple import config
 from pathlib import Path
 from datetime import timedelta
+import cloudinary
+
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -50,6 +52,8 @@ INSTALLED_APPS = [
 ]
 
 EXTERNAL_APPS=[
+    'cloudinary',
+'cloudinary_storage',
     'accounts',
     'clients',
     'core',
@@ -107,10 +111,11 @@ SIMPLE_JWT = {
 
 ROOT_URLCONF = 'config.urls'
 
+
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [BASE_DIR / 'templates'],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -121,6 +126,7 @@ TEMPLATES = [
         },
     },
 ]
+
 
 WSGI_APPLICATION = 'config.wsgi.application'
 
@@ -177,12 +183,32 @@ MEDIA_ROOT=os.path.join(BASE_DIR,'media')
 MEDIA_URL='/media/'
 
 # Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
+# Email
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_USE_TLS = True
+EMAIL_PORT = 587
+EMAIL_HOST_USER = config("EMAIL_HOST_USER")
+EMAIL_HOST_PASSWORD = config("EMAIL_HOST_PASSWORD")
+
+#cloudinary
+CLOUDINARY_STORAGE = {
+'CLOUD_NAME': config('cloud_name'),
+'API_KEY': config('api_key'),
+'API_SECRET': config('api_secret'),
+'SECURE': config('secure')
 }
+DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
+
+cloudinary.config(
+cloud_name=config('cloud_name'),
+api_key=config('api_key'),
+api_secret=config('api_secret'),
+secure=config('secure')
+)
+
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+
 
 AUTH_USER_MODEL = 'accounts.User'

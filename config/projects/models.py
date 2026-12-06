@@ -3,6 +3,15 @@ from clients.models import Client
 from accounts.models import User
 
 
+class ProjectType(models.TextChoices):
+    WEB = 'WEB', 'Website'
+    MOBILE = 'MOBILE', 'Mobile Application'
+    API = 'API', 'REST API'
+    GAME = 'GAME', 'Game Development'
+    DESKTOP = 'DESKTOP', 'Desktop Application'
+    OTHER = 'OTHER', 'Other'
+
+
 class Project(models.Model):
 
     class Status(models.TextChoices):
@@ -21,10 +30,25 @@ class Project(models.Model):
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
 
+    project_type = models.CharField(
+        max_length=20,
+        choices=ProjectType.choices,
+        default=ProjectType.OTHER
+    )
+
     client = models.ForeignKey(
         Client,
         on_delete=models.PROTECT,
         related_name='projects'
+    )
+
+    client_user = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='client_projects',
+        limit_choices_to={'role': 'CLIENT'}
     )
 
     project_manager = models.ForeignKey(
@@ -77,9 +101,24 @@ class ProjectRequest(models.Model):
         related_name='project_requests'
     )
 
+    requested_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='submitted_project_requests',
+        limit_choices_to={'role': 'CLIENT'}
+    )
+
     name = models.CharField(max_length=255)
     description = models.TextField()
     requirements = models.TextField(blank=True)
+
+    project_type = models.CharField(
+        max_length=20,
+        choices=ProjectType.choices,
+        default=ProjectType.OTHER
+    )
 
     expected_start_date = models.DateField()
     expected_deadline = models.DateField()

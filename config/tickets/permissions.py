@@ -1,3 +1,4 @@
+
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
@@ -59,11 +60,10 @@ class TicketPermission(BasePermission):
 
             return False
 
-        # Client can only view own company tickets
+        # Client can only view own project tickets
         if user.role == 'CLIENT':
             return (
-                user.client is not None
-                and obj.project.client == user.client
+                obj.project.client_user == user
                 and request.method in SAFE_METHODS
             )
 
@@ -91,12 +91,9 @@ class TicketCommentPermission(BasePermission):
         elif user.role == 'EMPLOYEE':
             allowed = obj.ticket.assigned_to == user
 
-        # Client can access own company ticket comments
+        # Client can access own project ticket comments
         elif user.role == 'CLIENT':
-            allowed = (
-                user.client is not None
-                and obj.ticket.project.client == user.client
-            )
+            allowed = obj.ticket.project.client_user == user
 
         else:
             return False
@@ -118,6 +115,7 @@ class TicketAttachmentPermission(BasePermission):
         return request.user.is_authenticated
 
     def has_object_permission(self, request, view, obj):
+
         user = request.user
 
         if user.role == 'ADMIN':
@@ -130,10 +128,7 @@ class TicketAttachmentPermission(BasePermission):
             allowed = obj.ticket.assigned_to == user
 
         elif user.role == 'CLIENT':
-            allowed = (
-                user.client is not None
-                and obj.ticket.project.client == user.client
-            )
+            allowed = obj.ticket.project.client_user == user
 
         else:
             return False

@@ -1,29 +1,102 @@
+from django.db import transaction
+
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.filters import SearchFilter, OrderingFilter
 from django_filters.rest_framework import DjangoFilterBackend
 
 from .models import Task, Comment, TaskAttachment, TaskActivity
-from notifications.models import Notification
 from .serializers import (
     TaskSerializer,
     CommentSerializer,
     TaskAttachmentSerializer,
     TaskActivitySerializer
 )
+
 from .permissions import (
     TaskPermission,
     CommentPermission,
     TaskAttachmentPermission,
     TaskActivityPermission
 )
+
+from notifications.models import Notification
 from accounts.models import User
 from audit_logs.utils import create_audit_log
+from core.email_service import send_work_sphere_email
+
+
+def create_notifications(recipients, actor, title, message, notification_type):
+    """
+    Create notifications for active users.
+    Avoid duplicate notifications and exclude the actor.
+    """
+
+    unique_recipients = {
+        user.id: user
+        for user in recipients
+        if user and user.is_active and user != actor
+    }
+
+    for recipient in unique_recipients.values():
+        Notification.objects.create(
+            recipient=recipient,
+            actor=actor,
+            title=title,
+            message=message,
+            notification_type=notification_type
+        )
+
+
+def get_task_participants(task):
+    """
+    Get users related to a task.
+    """
+
+    recipients = []
+
+    admins = User.objects.filter(
+        role=User.Role.ADMIN,
+        is_active=True
+    )
+
+    recipients.extend(admins)
+
+    recipients.append(task.project.project_manager)
+    recipients.append(task.created_by)
+    recipients.append(task.assigned_to)
+    recipients.append(task.project.client_user)
+
+    return recipients
+
+
+def send_task_assigned_email(task, employee):
+    """
+    Send email when a task is assigned to an employee.
+    """
+
+    if not employee or not employee.email or not employee.is_active:
+        return False
+
+    return send_work_sphere_email(
+        subject=f"New Task Assigned: {task.title}",
+        title="New Task Assigned!",
+        message=(
+            f"A new task '{task.title}' has been assigned to you "
+            f"for the project '{task.project.name}'. "
+            f"Please log in to WorkSphere to view the task details."
+        ),
+        recipient_email=employee.email,
+        name=employee.first_name or employee.username,
+        action_url=None,
+        action_text="View Task",
+    )
 
 
 class TaskViewSet(ModelViewSet):
 
     serializer_class = TaskSerializer
     permission_classes = [TaskPermission]
+
     filter_backends = [
         DjangoFilterBackend,
         SearchFilter,
@@ -58,30 +131,42 @@ class TaskViewSet(ModelViewSet):
 
         user = self.request.user
 
-        if user.role == 'ADMIN':
-            return Task.objects.all().order_by('-created_at')
+        queryset = Task.objects.select_related(
+            'project',
+            'project__client',
+            'project__client_user',
+            'project__project_manager',
+            'assigned_to',
+            'created_by'
+        ).order_by('-created_at')
 
-        if user.role == 'PROJECT_MANAGER':
-            return Task.objects.filter(
+        if user.role == User.Role.ADMIN:
+            return queryset
+
+        if user.role == User.Role.PROJECT_MANAGER:
+            return queryset.filter(
                 project__project_manager=user
-            ).order_by('-created_at')
+            )
 
-        if user.role == 'EMPLOYEE':
-            return Task.objects.filter(
+        if user.role == User.Role.EMPLOYEE:
+            return queryset.filter(
                 assigned_to=user
-            ).order_by('-created_at')
+            )
 
-        if user.role == 'CLIENT':
-            return Task.objects.filter(
-                project__client=user.client
-            ).order_by('-created_at')
+        if user.role == User.Role.CLIENT:
+            return queryset.filter(
+                project__client_user=user
+            )
 
-        return Task.objects.none()
+        return queryset.none()
 
     def perform_create(self, serializer):
 
-        task = serializer.save(created_by=self.request.user)
+        task = serializer.save(
+            created_by=self.request.user
+        )
 
+        # Create Task Activity
         TaskActivity.objects.create(
             task=task,
             user=self.request.user,
@@ -89,15 +174,26 @@ class TaskViewSet(ModelViewSet):
             description=f'Task "{task.title}" was created.'
         )
 
-        # Notify assigned Employee
-        if task.assigned_to and task.assigned_to.is_active:
+        # Notify and email assigned Employee
+        if task.assigned_to:
 
             Notification.objects.create(
                 recipient=task.assigned_to,
                 actor=self.request.user,
                 title="New Task Assigned",
-                message=f"A new task '{task.title}' has been assigned to you.",
+                message=(
+                    f"A new task '{task.title}' "
+                    f"has been assigned to you."
+                ),
                 notification_type=Notification.NotificationType.TASK
+            )
+
+            # Send email after database transaction commits
+            transaction.on_commit(
+                lambda: send_task_assigned_email(
+                    task,
+                    task.assigned_to
+                )
             )
 
         # Create Audit Log
@@ -144,7 +240,7 @@ class TaskViewSet(ModelViewSet):
                     )
                 )
 
-        # Notify newly assigned Employee
+        # Notify and email newly assigned Employee
         old_assigned_to = old_values['assigned_to']
         new_assigned_to = new_values['assigned_to']
 
@@ -158,47 +254,35 @@ class TaskViewSet(ModelViewSet):
                 recipient=new_assigned_to,
                 actor=self.request.user,
                 title="New Task Assigned",
-                message=f"A task '{task.title}' has been assigned to you.",
+                message=(
+                    f"A task '{task.title}' "
+                    f"has been assigned to you."
+                ),
                 notification_type=Notification.NotificationType.TASK
+            )
+
+            transaction.on_commit(
+                lambda: send_task_assigned_email(
+                    task,
+                    new_assigned_to
+                )
             )
 
         # Notify when Task Status changes
         if old_values['status'] != new_values['status']:
 
-            # Get all active Admins
-            admins = User.objects.filter(
-                role=User.Role.ADMIN,
-                is_active=True
+            recipients = get_task_participants(task)
+
+            create_notifications(
+                recipients=recipients,
+                actor=self.request.user,
+                title="Task Status Updated",
+                message=(
+                    f"Task '{task.title}' status changed "
+                    f"to {task.status}."
+                ),
+                notification_type=Notification.NotificationType.TASK
             )
-
-            recipients = list(admins)
-
-            # Add Task Creator and Project Manager
-            recipients.extend([
-                task.created_by,
-                task.project.project_manager
-            ])
-
-            # Remove duplicates and exclude actor
-            unique_recipients = {
-                user.id: user
-                for user in recipients
-                if user.is_active and user != self.request.user
-            }
-
-            # Create Notifications
-            for recipient in unique_recipients.values():
-
-                Notification.objects.create(
-                    recipient=recipient,
-                    actor=self.request.user,
-                    title="Task Status Updated",
-                    message=(
-                        f"Task '{task.title}' status changed "
-                        f"to {task.status}."
-                    ),
-                    notification_type=Notification.NotificationType.TASK
-                )
 
         # Create Audit Log
         create_audit_log(
@@ -225,6 +309,7 @@ class CommentViewSet(ModelViewSet):
 
     serializer_class = CommentSerializer
     permission_classes = [CommentPermission]
+
     filter_backends = [
         DjangoFilterBackend,
         SearchFilter,
@@ -251,27 +336,37 @@ class CommentViewSet(ModelViewSet):
     ordering = ['-created_at']
 
     def get_queryset(self):
+
         user = self.request.user
 
-        if user.role == 'ADMIN':
-            return Comment.objects.all().order_by('-created_at')
+        queryset = Comment.objects.select_related(
+            'task',
+            'task__project',
+            'task__project__client_user',
+            'task__project__project_manager',
+            'task__assigned_to',
+            'user'
+        ).order_by('-created_at')
 
-        if user.role == 'PROJECT_MANAGER':
-            return Comment.objects.filter(
+        if user.role == User.Role.ADMIN:
+            return queryset
+
+        if user.role == User.Role.PROJECT_MANAGER:
+            return queryset.filter(
                 task__project__project_manager=user
-            ).order_by('-created_at')
+            )
 
-        if user.role == 'EMPLOYEE':
-            return Comment.objects.filter(
+        if user.role == User.Role.EMPLOYEE:
+            return queryset.filter(
                 task__assigned_to=user
-            ).order_by('-created_at')
+            )
 
-        if user.role == 'CLIENT':
-            return Comment.objects.filter(
-                task__project__client=user.client
-            ).order_by('-created_at')
+        if user.role == User.Role.CLIENT:
+            return queryset.filter(
+                task__project__client_user=user
+            )
 
-        return Comment.objects.none()
+        return queryset.none()
 
     def perform_create(self, serializer):
 
@@ -281,52 +376,18 @@ class CommentViewSet(ModelViewSet):
 
         task = comment.task
 
-        # Get all active Admins
-        admins = User.objects.filter(
-            role=User.Role.ADMIN,
-            is_active=True
+        recipients = get_task_participants(task)
+
+        create_notifications(
+            recipients=recipients,
+            actor=self.request.user,
+            title="New Task Comment",
+            message=(
+                f"A new comment was added "
+                f"to task '{task.title}'."
+            ),
+            notification_type=Notification.NotificationType.COMMENT
         )
-
-        recipients = list(admins)
-
-        # Add Project Manager
-        recipients.append(task.project.project_manager)
-
-        # Add Task Creator
-        recipients.append(task.created_by)
-
-        # Add assigned Employee
-        if task.assigned_to:
-            recipients.append(task.assigned_to)
-
-        # Add active Client Users
-        client_users = User.objects.filter(
-            client=task.project.client,
-            role=User.Role.CLIENT,
-            is_active=True
-        )
-
-        recipients.extend(client_users)
-
-        # Remove duplicates and exclude comment author
-        unique_recipients = {
-            user.id: user
-            for user in recipients
-            if user.is_active and user != self.request.user
-        }
-
-        # Create Notifications
-        for recipient in unique_recipients.values():
-
-            Notification.objects.create(
-                recipient=recipient,
-                actor=self.request.user,
-                title="New Task Comment",
-                message=(
-                    f"A new comment was added to task '{task.title}'."
-                ),
-                notification_type=Notification.NotificationType.COMMENT
-            )
 
         # Create Audit Log
         create_audit_log(
@@ -344,7 +405,9 @@ class CommentViewSet(ModelViewSet):
             request=self.request,
             action='UPDATE',
             instance=comment,
-            description=f"Updated comment on task '{comment.task.title}'."
+            description=(
+                f"Updated comment on task '{comment.task.title}'."
+            )
         )
 
     def perform_destroy(self, instance):
@@ -353,7 +416,9 @@ class CommentViewSet(ModelViewSet):
             request=self.request,
             action='DELETE',
             instance=instance,
-            description=f"Deleted comment from task '{instance.task.title}'."
+            description=(
+                f"Deleted comment from task '{instance.task.title}'."
+            )
         )
 
         super().perform_destroy(instance)
@@ -363,6 +428,7 @@ class TaskAttachmentViewSet(ModelViewSet):
 
     serializer_class = TaskAttachmentSerializer
     permission_classes = [TaskAttachmentPermission]
+
     filter_backends = [
         DjangoFilterBackend,
         SearchFilter,
@@ -388,27 +454,37 @@ class TaskAttachmentViewSet(ModelViewSet):
     ordering = ['-uploaded_at']
 
     def get_queryset(self):
+
         user = self.request.user
 
-        if user.role == 'ADMIN':
-            return TaskAttachment.objects.all()
+        queryset = TaskAttachment.objects.select_related(
+            'task',
+            'task__project',
+            'task__project__client_user',
+            'task__project__project_manager',
+            'task__assigned_to',
+            'uploaded_by'
+        ).order_by('-uploaded_at')
 
-        if user.role == 'PROJECT_MANAGER':
-            return TaskAttachment.objects.filter(
+        if user.role == User.Role.ADMIN:
+            return queryset
+
+        if user.role == User.Role.PROJECT_MANAGER:
+            return queryset.filter(
                 task__project__project_manager=user
             )
 
-        if user.role == 'EMPLOYEE':
-            return TaskAttachment.objects.filter(
+        if user.role == User.Role.EMPLOYEE:
+            return queryset.filter(
                 task__assigned_to=user
             )
 
-        if user.role == 'CLIENT':
-            return TaskAttachment.objects.filter(
-                task__project__client=user.client
+        if user.role == User.Role.CLIENT:
+            return queryset.filter(
+                task__project__client_user=user
             )
 
-        return TaskAttachment.objects.none()
+        return queryset.none()
 
     def perform_create(self, serializer):
 
@@ -418,50 +494,27 @@ class TaskAttachmentViewSet(ModelViewSet):
 
         task = attachment.task
 
-        # Get all active Admins
-        admins = User.objects.filter(
-            role=User.Role.ADMIN,
-            is_active=True
+        recipients = get_task_participants(task)
+
+        create_notifications(
+            recipients=recipients,
+            actor=self.request.user,
+            title="New Task Attachment",
+            message=(
+                f"A new file was uploaded "
+                f"to task '{task.title}'."
+            ),
+            notification_type=Notification.NotificationType.TASK
         )
-
-        recipients = list(admins)
-
-        # Add Project Manager
-        recipients.append(task.project.project_manager)
-
-        # Add Task Creator
-        recipients.append(task.created_by)
-
-        # Add assigned Employee
-        if task.assigned_to:
-            recipients.append(task.assigned_to)
-
-        # Remove duplicates and exclude uploader
-        unique_recipients = {
-            user.id: user
-            for user in recipients
-            if user.is_active and user != self.request.user
-        }
-
-        # Create Notifications
-        for recipient in unique_recipients.values():
-
-            Notification.objects.create(
-                recipient=recipient,
-                actor=self.request.user,
-                title="New Task Attachment",
-                message=(
-                    f"A new file was uploaded to task '{task.title}'."
-                ),
-                notification_type=Notification.NotificationType.TASK
-            )
 
         # Create Audit Log
         create_audit_log(
             request=self.request,
             action='CREATE',
             instance=attachment,
-            description=f"Uploaded attachment to task '{task.title}'."
+            description=(
+                f"Uploaded attachment to task '{task.title}'."
+            )
         )
 
     def perform_destroy(self, instance):
@@ -470,7 +523,9 @@ class TaskAttachmentViewSet(ModelViewSet):
             request=self.request,
             action='DELETE',
             instance=instance,
-            description=f"Deleted attachment from task '{instance.task.title}'."
+            description=(
+                f"Deleted attachment from task '{instance.task.title}'."
+            )
         )
 
         super().perform_destroy(instance)
@@ -482,6 +537,7 @@ class TaskActivityViewSet(ModelViewSet):
     permission_classes = [TaskActivityPermission]
 
     http_method_names = ['get', 'head', 'options']
+
     filter_backends = [
         DjangoFilterBackend,
         SearchFilter,
@@ -512,22 +568,31 @@ class TaskActivityViewSet(ModelViewSet):
 
         user = self.request.user
 
-        if user.role == 'ADMIN':
-            return TaskActivity.objects.all().order_by('-created_at')
+        queryset = TaskActivity.objects.select_related(
+            'task',
+            'task__project',
+            'task__project__client_user',
+            'task__project__project_manager',
+            'task__assigned_to',
+            'user'
+        ).order_by('-created_at')
 
-        if user.role == 'PROJECT_MANAGER':
-            return TaskActivity.objects.filter(
+        if user.role == User.Role.ADMIN:
+            return queryset
+
+        if user.role == User.Role.PROJECT_MANAGER:
+            return queryset.filter(
                 task__project__project_manager=user
-            ).order_by('-created_at')
+            )
 
-        if user.role == 'EMPLOYEE':
-            return TaskActivity.objects.filter(
+        if user.role == User.Role.EMPLOYEE:
+            return queryset.filter(
                 task__assigned_to=user
-            ).order_by('-created_at')
+            )
 
-        if user.role == 'CLIENT':
-            return TaskActivity.objects.filter(
-                task__project__client=user.client
-            ).order_by('-created_at')
+        if user.role == User.Role.CLIENT:
+            return queryset.filter(
+                task__project__client_user=user
+            )
 
-        return TaskActivity.objects.none()
+        return queryset.none()
