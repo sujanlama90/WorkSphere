@@ -1,8 +1,14 @@
+import os
+
 from django.db.models import F, Q, Sum
+from django.http import FileResponse
+from django.urls import reverse
+
 from rest_framework import serializers
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError, NotFound
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 from rest_framework.viewsets import ModelViewSet
+from rest_framework.decorators import action
 
 from accounts.models import User
 from audit_logs.utils import create_audit_log
@@ -48,10 +54,11 @@ class ProjectDeliverablePermission(BasePermission):
                 'update',
                 'partial_update',
                 'destroy',
+                'download',
             ]
 
         if user.role == User.Role.CLIENT:
-            return view.action in ['list', 'retrieve']
+            return view.action in ['list', 'retrieve', 'download']
 
         return False
 
@@ -78,6 +85,8 @@ class ProjectDeliverablePermission(BasePermission):
 class ProjectDeliverableSerializer(serializers.ModelSerializer):
 
     uploaded_by = serializers.StringRelatedField(read_only=True)
+    file = serializers.FileField(write_only=True)
+    download_url = serializers.SerializerMethodField()
 
     class Meta:
         model = ProjectDeliverable
@@ -87,6 +96,7 @@ class ProjectDeliverableSerializer(serializers.ModelSerializer):
             'title',
             'description',
             'file',
+            'download_url',
             'uploaded_by',
             'created_at',
             'updated_at',
@@ -94,26 +104,32 @@ class ProjectDeliverableSerializer(serializers.ModelSerializer):
         read_only_fields = [
             'id',
             'uploaded_by',
+            'download_url',
             'created_at',
             'updated_at',
         ]
+
+    def get_download_url(self, obj):
+        request = self.context.get('request')
+        url = reverse(
+            'project-deliverables-download',
+            kwargs={'pk': obj.pk}
+        )
+        return request.build_absolute_uri(url) if request else url
 
     def validate_project(self, value):
         if self.instance and value != self.instance.project:
             raise serializers.ValidationError(
                 'You cannot move a deliverable to another project.'
             )
-
         return value
 
     def validate_title(self, value):
         value = value.strip()
-
         if not value:
             raise serializers.ValidationError(
                 'Deliverable title cannot be empty.'
             )
-
         return value
 
 
@@ -144,7 +160,7 @@ class ProjectDeliverableViewSet(ModelViewSet):
             return queryset
 
         fully_paid = queryset.filter(
-            project__status='COMPLETED',
+            project__status=Project.Status.COMPLETED,
             project__total_amount__gt=0,
             paid_total__gte=F('project__total_amount')
         )
@@ -160,6 +176,34 @@ class ProjectDeliverableViewSet(ModelViewSet):
             )
 
         return ProjectDeliverable.objects.none()
+
+    @action(
+        detail=True,
+        methods=['get'],
+        url_path='download',
+        url_name='download'
+    )
+    def download(self, request, pk=None):
+        # get_object() applies the role-scoped queryset and object permissions.
+        deliverable = self.get_object()
+
+        if not deliverable.file:
+            raise NotFound('Deliverable file not found.')
+
+        try:
+            file_handle = deliverable.file.open('rb')
+        except (FileNotFoundError, OSError, ValueError):
+            raise NotFound('Deliverable file is unavailable.')
+
+        filename = os.path.basename(deliverable.file.name)
+        response = FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=filename
+        )
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
 
     def perform_create(self, serializer):
 
