@@ -185,20 +185,27 @@ class PaymentReportExportTests(APITestCase):
         self.assertEqual(project1_row[4], '100000.00')
         self.assertEqual(project1_row[5], '30.00')
         self.assertEqual(project1_row[6], '30000.00')
-        self.assertEqual(project1_row[7], '70000.00')
-        self.assertEqual(project1_row[8], '10000.00')
-        self.assertEqual(project1_row[9], '5000.00')
-        self.assertEqual(project1_row[10], '3')
-        self.assertEqual(project1_row[11], '1')
-        self.assertEqual(project1_row[12], '1')
-        self.assertEqual(project1_row[13], '1')
-        self.assertEqual(project1_row[14], 'PARTIALLY_PAID')
+        self.assertEqual(project1_row[7], '30000.00')
+        self.assertEqual(project1_row[8], '0.00')
+        self.assertEqual(project1_row[9], '0.00')
+        self.assertEqual(project1_row[10], '30000.00')
+        self.assertEqual(project1_row[11], '70000.00')
+        self.assertEqual(project1_row[12], '10000.00')
+        self.assertEqual(project1_row[13], '5000.00')
+        self.assertEqual(project1_row[14], '3')
+        self.assertEqual(project1_row[15], '1')
+        self.assertEqual(project1_row[16], '1')
+        self.assertEqual(project1_row[17], '1')
+        self.assertEqual(project1_row[18], 'PARTIALLY_PAID')
 
         project2_row = project2_rows[0]
 
-        self.assertEqual(project2_row[6], '50000.00')
+        self.assertEqual(project2_row[6], '20000.00')
         self.assertEqual(project2_row[7], '0.00')
-        self.assertEqual(project2_row[14], 'FULLY_PAID')
+        self.assertEqual(project2_row[8], '50000.00')
+        self.assertEqual(project2_row[10], '50000.00')
+        self.assertEqual(project2_row[11], '0.00')
+        self.assertEqual(project2_row[18], 'FULLY_PAID')
 
     def test_manager_can_export_only_own_project_payment_summary(self):
 
