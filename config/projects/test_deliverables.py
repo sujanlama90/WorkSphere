@@ -275,3 +275,112 @@ class ProjectDeliverableAPITests(APITestCase):
             response.data['results'][0]['id'],
             deliverable.id
         )
+
+
+    def test_client_can_download_own_deliverable_after_full_payment(self):
+
+        self.mark_project_fully_paid()
+        deliverable = ProjectDeliverable.objects.create(
+            project=self.project,
+            title='Private Handover',
+            file=self.upload_file(),
+            uploaded_by=self.manager
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.get(
+            reverse(
+                'project-deliverables-download',
+                kwargs={'pk': deliverable.id}
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response['Content-Disposition'].split(';')[0], 'attachment')
+        self.assertEqual(response['Cache-Control'], 'private, no-store')
+
+    def test_another_client_cannot_download_deliverable(self):
+
+        self.mark_project_fully_paid()
+        deliverable = ProjectDeliverable.objects.create(
+            project=self.project,
+            title='Private Handover',
+            file=self.upload_file(),
+            uploaded_by=self.manager
+        )
+
+        self.client.force_authenticate(user=self.other_client_user)
+
+        response = self.client.get(
+            reverse(
+                'project-deliverables-download',
+                kwargs={'pk': deliverable.id}
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_employee_cannot_download_deliverable(self):
+
+        self.mark_project_fully_paid()
+        deliverable = ProjectDeliverable.objects.create(
+            project=self.project,
+            title='Private Handover',
+            file=self.upload_file(),
+            uploaded_by=self.manager
+        )
+        employee = User.objects.create_user(
+            username='downloademployee',
+            email='downloademployee@example.com',
+            password='TestPassword@123',
+            role=User.Role.EMPLOYEE
+        )
+
+        self.client.force_authenticate(user=employee)
+
+        response = self.client.get(
+            reverse(
+                'project-deliverables-download',
+                kwargs={'pk': deliverable.id}
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_unauthenticated_user_cannot_download_deliverable(self):
+
+        self.mark_project_fully_paid()
+        deliverable = ProjectDeliverable.objects.create(
+            project=self.project,
+            title='Private Handover',
+            file=self.upload_file(),
+            uploaded_by=self.manager
+        )
+
+        response = self.client.get(
+            reverse(
+                'project-deliverables-download',
+                kwargs={'pk': deliverable.id}
+            )
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_deliverable_api_does_not_expose_direct_file_url(self):
+
+        self.mark_project_fully_paid()
+        ProjectDeliverable.objects.create(
+            project=self.project,
+            title='Private Handover',
+            file=self.upload_file(),
+            uploaded_by=self.manager
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        result = response.data['results'][0]
+        self.assertNotIn('file', result)
+        self.assertIn('/api/projects/deliverables/', result['download_url'])
