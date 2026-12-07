@@ -3,6 +3,8 @@ from django.http import HttpResponse
 from rest_framework.views import APIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
+from django.db.models import Count, Q
+from accounts.models import User
 
 from projects.models import Project
 from tasks.models import Task
@@ -177,6 +179,132 @@ class TaskReportExportView(APIView):
             description=(
                 f"Exported {exported_count} task records "
                 f"to CSV by '{user.username}'."
+            )
+        )
+
+        return response
+
+
+class EmployeePerformanceReportExportView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        user = request.user
+
+        employees = User.objects.filter(
+            role=User.Role.EMPLOYEE
+        )
+
+        task_filter = Q()
+
+        if user.role == User.Role.PROJECT_MANAGER:
+
+            employees = employees.filter(
+                Q(assigned_projects__project_manager=user) |
+                Q(assigned_tasks__project__project_manager=user)
+            ).distinct()
+
+            task_filter = Q(
+                assigned_tasks__project__project_manager=user
+            )
+
+        elif user.role != User.Role.ADMIN:
+
+            raise PermissionDenied(
+                "You do not have permission to export employee performance."
+            )
+
+        employees = employees.annotate(
+            total_tasks=Count(
+                'assigned_tasks',
+                filter=task_filter,
+                distinct=True
+            ),
+            completed_tasks=Count(
+                'assigned_tasks',
+                filter=task_filter & Q(
+                    assigned_tasks__status=Task.Status.COMPLETED
+                ),
+                distinct=True
+            ),
+            in_progress_tasks=Count(
+                'assigned_tasks',
+                filter=task_filter & Q(
+                    assigned_tasks__status=Task.Status.IN_PROGRESS
+                ),
+                distinct=True
+            ),
+            in_review_tasks=Count(
+                'assigned_tasks',
+                filter=task_filter & Q(
+                    assigned_tasks__status=Task.Status.IN_REVIEW
+                ),
+                distinct=True
+            ),
+            todo_tasks=Count(
+                'assigned_tasks',
+                filter=task_filter & Q(
+                    assigned_tasks__status=Task.Status.TODO
+                ),
+                distinct=True
+            )
+        ).order_by('username')
+
+        response = HttpResponse(content_type='text/csv')
+
+        response['Content-Disposition'] = (
+            'attachment; filename="employee_performance_report.csv"'
+        )
+
+        writer = csv.writer(response)
+
+        writer.writerow([
+            'Employee ID',
+            'Username',
+            'Email',
+            'Total Tasks',
+            'Completed',
+            'In Progress',
+            'In Review',
+            'To Do',
+            'Completion Percentage'
+        ])
+
+        exported_count = 0
+
+        for employee in employees.iterator():
+
+            total = employee.total_tasks
+            completed = employee.completed_tasks
+
+            completion_percentage = (
+                round((completed / total) * 100, 2)
+                if total else 0
+            )
+
+            writer.writerow([
+                employee.id,
+                employee.username,
+                employee.email,
+                total,
+                completed,
+                employee.in_progress_tasks,
+                employee.in_review_tasks,
+                employee.todo_tasks,
+                completion_percentage
+            ])
+
+            exported_count += 1
+
+        create_audit_log(
+            request=request,
+            action='EXPORT',
+            instance=employees.first() if exported_count else user,
+            description=(
+                f"Exported employee performance report containing "
+                f"{exported_count} employees by '{user.username}'."
             )
         )
 

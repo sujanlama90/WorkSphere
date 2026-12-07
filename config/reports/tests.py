@@ -1,8 +1,10 @@
+
 import csv
 from datetime import date
 from io import StringIO
 
 from django.urls import reverse
+
 from rest_framework import status
 from rest_framework.test import APITestCase, APIClient
 
@@ -18,7 +20,10 @@ class ReportExportAPITestCase(APITestCase):
 
         self.api_client = APIClient()
 
-        # Users
+        # --------------------------------------------------
+        # USERS
+        # --------------------------------------------------
+
         self.admin = User.objects.create_user(
             username='admin_report',
             email='admin_report@test.com',
@@ -54,7 +59,10 @@ class ReportExportAPITestCase(APITestCase):
             role='CLIENT'
         )
 
-        # Client
+        # --------------------------------------------------
+        # CLIENT COMPANY
+        # --------------------------------------------------
+
         self.company = Client.objects.create(
             name='ABC Technologies',
             contact_person='John',
@@ -64,7 +72,10 @@ class ReportExportAPITestCase(APITestCase):
             description='Test company'
         )
 
-        # Projects
+        # --------------------------------------------------
+        # PROJECTS
+        # --------------------------------------------------
+
         self.project1 = Project.objects.create(
             name='Project One',
             description='First project',
@@ -87,7 +98,11 @@ class ReportExportAPITestCase(APITestCase):
             priority='MEDIUM'
         )
 
-        # Tasks
+        # --------------------------------------------------
+        # TASKS
+        # --------------------------------------------------
+
+        # Task assigned to employee in manager's project.
         self.task1 = Task.objects.create(
             project=self.project1,
             title='Task One',
@@ -99,6 +114,7 @@ class ReportExportAPITestCase(APITestCase):
             due_date=date(2026, 12, 10)
         )
 
+        # Task assigned to same employee in another manager's project.
         self.task2 = Task.objects.create(
             project=self.project2,
             title='Task Two',
@@ -110,6 +126,10 @@ class ReportExportAPITestCase(APITestCase):
             due_date=date(2026, 12, 15)
         )
 
+        # --------------------------------------------------
+        # REPORT URLS
+        # --------------------------------------------------
+
         self.projects_url = reverse(
             'export-projects-report'
         )
@@ -117,6 +137,14 @@ class ReportExportAPITestCase(APITestCase):
         self.tasks_url = reverse(
             'export-tasks-report'
         )
+
+        self.employee_performance_url = reverse(
+            'export-employee-performance-report'
+        )
+
+    # --------------------------------------------------
+    # HELPER METHODS
+    # --------------------------------------------------
 
     def authenticate(self, user):
 
@@ -132,7 +160,9 @@ class ReportExportAPITestCase(APITestCase):
             csv.reader(StringIO(content))
         )
 
+    # ==================================================
     # PROJECT REPORT TESTS
+    # ==================================================
 
     def test_admin_can_export_all_projects(self):
 
@@ -220,7 +250,9 @@ class ReportExportAPITestCase(APITestCase):
             status.HTTP_403_FORBIDDEN
         )
 
+    # ==================================================
     # TASK REPORT TESTS
+    # ==================================================
 
     def test_admin_can_export_all_tasks(self):
 
@@ -308,7 +340,118 @@ class ReportExportAPITestCase(APITestCase):
             status.HTTP_403_FORBIDDEN
         )
 
+    # ==================================================
+    # EMPLOYEE PERFORMANCE REPORT TESTS
+    # ==================================================
+
+    def test_admin_can_export_employee_performance(self):
+
+        self.authenticate(self.admin)
+
+        response = self.api_client.get(
+            self.employee_performance_url
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        rows = self.get_csv_rows(response)
+
+        # Check CSV headers.
+        self.assertEqual(
+            rows[0][1],
+            'Username'
+        )
+
+        # Find our employee.
+        employee_rows = [
+            row for row in rows[1:]
+            if row[1] == self.employee.username
+        ]
+
+        self.assertEqual(
+            len(employee_rows),
+            1
+        )
+
+        employee_row = employee_rows[0]
+
+        # Admin sees tasks from both projects.
+        self.assertEqual(employee_row[3], '2')
+
+        self.assertEqual(employee_row[4], '0')
+        self.assertEqual(employee_row[5], '1')
+        self.assertEqual(employee_row[6], '0')
+        self.assertEqual(employee_row[7], '1')
+        self.assertEqual(employee_row[8], '0.0')
+
+    def test_manager_can_export_own_employee_performance(self):
+
+        self.authenticate(self.manager)
+
+        response = self.api_client.get(
+            self.employee_performance_url
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        rows = self.get_csv_rows(response)
+
+        employee_rows = [
+            row for row in rows[1:]
+            if row[1] == self.employee.username
+        ]
+
+        self.assertEqual(
+            len(employee_rows),
+            1
+        )
+
+        employee_row = employee_rows[0]
+
+        # Manager only sees tasks from their own project.
+        self.assertEqual(employee_row[3], '1')
+
+        self.assertEqual(employee_row[4], '0')
+        self.assertEqual(employee_row[5], '0')
+        self.assertEqual(employee_row[6], '0')
+        self.assertEqual(employee_row[7], '1')
+        self.assertEqual(employee_row[8], '0.0')
+
+    def test_employee_cannot_export_employee_performance(self):
+
+        self.authenticate(self.employee)
+
+        response = self.api_client.get(
+            self.employee_performance_url
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+
+    def test_client_cannot_export_employee_performance(self):
+
+        self.authenticate(self.client_user)
+
+        response = self.api_client.get(
+            self.employee_performance_url
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+
+    # ==================================================
     # AUTHENTICATION TESTS
+    # ==================================================
 
     def test_unauthenticated_user_cannot_export_projects(self):
 
@@ -325,6 +468,17 @@ class ReportExportAPITestCase(APITestCase):
 
         response = self.api_client.get(
             self.tasks_url
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED
+        )
+
+    def test_unauthenticated_user_cannot_export_employee_performance(self):
+
+        response = self.api_client.get(
+            self.employee_performance_url
         )
 
         self.assertEqual(
