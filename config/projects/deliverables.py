@@ -1,8 +1,7 @@
 from django.db.models import F, Q, Sum
-from rest_framework import serializers, status
+from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import BasePermission, SAFE_METHODS
-from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
 from accounts.models import User
@@ -10,7 +9,7 @@ from audit_logs.utils import create_audit_log
 from notifications.models import Notification
 from payments.models import Payment
 
-from .models import ProjectDeliverable
+from .models import Project, ProjectDeliverable
 
 
 def project_is_fully_paid(project):
@@ -23,7 +22,7 @@ def project_is_fully_paid(project):
     )
 
     return (
-        project.status == 'COMPLETED'
+        project.status == Project.Status.COMPLETED
         and project.total_amount > 0
         and paid_total >= project.total_amount
     )
