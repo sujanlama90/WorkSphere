@@ -5,6 +5,7 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 
 from clients.models import Client
 from accounts.models import User
+from .storage import private_deliverable_storage
 
 
 class ProjectType(models.TextChoices):
@@ -190,6 +191,7 @@ class ProjectDeliverable(models.Model):
     description = models.TextField(blank=True)
 
     file = models.FileField(
+        storage=private_deliverable_storage,
         upload_to='project_deliverables/'
     )
 
