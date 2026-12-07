@@ -1,6 +1,8 @@
 
 from django.urls import path
 
+from .history import PaymentHistoryView
+
 from .views import (
     InitiateEsewaPaymentView,
     EsewaSuccessView,
@@ -11,6 +13,12 @@ from .views import (
 
 
 urlpatterns = [
+
+    path(
+        'history/',
+        PaymentHistoryView.as_view(),
+        name='payment-history'
+    ),
 
     # Initiate eSewa payment
     path(
