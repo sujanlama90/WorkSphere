@@ -1,4 +1,3 @@
-
 """
 Django settings for config project.
 
@@ -294,6 +293,12 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 MEDIA_URL = '/media/'
+
+# Private storage for project deliverables
+PRIVATE_DELIVERABLE_ROOT = os.path.join(
+    BASE_DIR,
+    'private_media'
+)
 
 
 # --------------------------------------------------
