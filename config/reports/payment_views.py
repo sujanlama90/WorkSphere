@@ -41,6 +41,27 @@ class PaymentReportExportView(APIView):
             'client',
             'project_manager'
         ).annotate(
+            advance_paid_amount=Sum(
+                'payments__amount',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.PAID,
+                    payments__payment_type=Payment.PaymentType.ADVANCE
+                )
+            ),
+            full_paid_amount=Sum(
+                'payments__amount',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.PAID,
+                    payments__payment_type=Payment.PaymentType.FULL
+                )
+            ),
+            final_paid_amount=Sum(
+                'payments__amount',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.PAID,
+                    payments__payment_type=Payment.PaymentType.FINAL
+                )
+            ),
             paid_amount=Sum(
                 'payments__amount',
                 filter=Q(
@@ -103,6 +124,10 @@ class PaymentReportExportView(APIView):
             'Project Manager',
             'Project Total Amount',
             'Advance Percentage',
+            'Expected Advance Amount',
+            'Advance Paid',
+            'Full Paid',
+            'Final Paid',
             'Total Paid',
             'Remaining Balance',
             'Pending Amount',
@@ -117,6 +142,24 @@ class PaymentReportExportView(APIView):
         exported_count = 0
 
         for project in projects.iterator():
+
+            advance_paid_amount = (
+                project.advance_paid_amount
+                if project.advance_paid_amount is not None
+                else Decimal('0.00')
+            )
+
+            full_paid_amount = (
+                project.full_paid_amount
+                if project.full_paid_amount is not None
+                else Decimal('0.00')
+            )
+
+            final_paid_amount = (
+                project.final_paid_amount
+                if project.final_paid_amount is not None
+                else Decimal('0.00')
+            )
 
             paid_amount = (
                 project.paid_amount
@@ -135,6 +178,12 @@ class PaymentReportExportView(APIView):
                 if project.failed_amount is not None
                 else Decimal('0.00')
             )
+
+            expected_advance_amount = (
+                project.total_amount
+                * project.advance_percentage
+                / Decimal('100')
+            ).quantize(Decimal('0.01'))
 
             remaining_balance = max(
                 project.total_amount - paid_amount,
@@ -169,6 +218,10 @@ class PaymentReportExportView(APIView):
                 ),
                 project.total_amount,
                 project.advance_percentage,
+                expected_advance_amount,
+                advance_paid_amount,
+                full_paid_amount,
+                final_paid_amount,
                 paid_amount,
                 remaining_balance,
                 pending_amount,
