@@ -414,24 +414,15 @@ class ProjectRequestViewSet(ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        review_data = {
-            'status': request.data.get('status'),
-            'admin_feedback': request.data.get('admin_feedback', ''),
-        }
-
         review_serializer = ProjectRequestReviewSerializer(
-            project_request,
-            data=review_data,
-            partial=False
+            data=request.data
         )
 
         review_serializer.is_valid(raise_exception=True)
 
-        new_status = review_serializer.validated_data['status']
-
-        feedback = review_serializer.validated_data.get(
-            'admin_feedback', ''
-        )
+        validated_data = review_serializer.validated_data
+        new_status = validated_data["status"]
+        feedback = validated_data.get("admin_feedback", "").strip()
 
         manager = None
         manager_email_message = ""
@@ -441,36 +432,11 @@ class ProjectRequestViewSet(ModelViewSet):
             # APPROVE REQUEST AND CREATE PROJECT
             if new_status == ProjectRequest.Status.APPROVED:
 
-                manager_id = request.data.get('project_manager')
-
-                if not manager_id:
-
-                    return Response(
-                        {
-                            "project_manager":
-                            "Please select a Project Manager."
-                        },
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-
-                manager = User.objects.filter(
-                    id=manager_id,
-                    role=User.Role.PROJECT_MANAGER,
-                    is_active=True
-                ).first()
-
-                if not manager:
-
-                    return Response(
-                        {
-                            "project_manager":
-                            "Invalid or inactive Project Manager."
-                        },
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
+                manager = validated_data["project_manager"]
 
                 # Project starts in PLANNING.
-                # No payment is required to create a project.
+                # Pricing is set by Admin during approval.
+                # No payment is required to create the project.
                 project = Project.objects.create(
                     name=project_request.name,
                     description=project_request.description,
@@ -480,6 +446,8 @@ class ProjectRequestViewSet(ModelViewSet):
                     project_manager=manager,
                     start_date=project_request.expected_start_date,
                     deadline=project_request.expected_deadline,
+                    total_amount=validated_data["total_amount"],
+                    advance_percentage=validated_data["advance_percentage"],
                     status=Project.Status.PLANNING,
                 )
 
