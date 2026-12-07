@@ -1,9 +1,13 @@
 from rest_framework import serializers
+
 from .models import Project, ProjectRequest
 from accounts.models import User
 
 
-# Project Serializer
+# ======================================================
+# PROJECT SERIALIZER
+# ======================================================
+
 class ProjectSerializer(serializers.ModelSerializer):
 
     employees = serializers.PrimaryKeyRelatedField(
@@ -21,6 +25,7 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
+
         fields = [
             'id',
             'name',
@@ -33,6 +38,8 @@ class ProjectSerializer(serializers.ModelSerializer):
             'project_manager',
             'project_manager_name',
             'employees',
+            'total_amount',
+            'advance_percentage',
             'start_date',
             'deadline',
             'status',
@@ -51,22 +58,75 @@ class ProjectSerializer(serializers.ModelSerializer):
             'project_manager_name',
         ]
 
+    # --------------------------------------------------
+    # FINANCIAL FIELD PERMISSIONS
+    # --------------------------------------------------
+
+    def get_fields(self):
+
+        fields = super().get_fields()
+
+        request = self.context.get('request')
+
+        # Only Admin can modify financial details.
+        if (
+            not request
+            or not request.user.is_authenticated
+            or request.user.role != User.Role.ADMIN
+        ):
+            fields['total_amount'].read_only = True
+            fields['advance_percentage'].read_only = True
+
+        return fields
+
+    # --------------------------------------------------
+    # FINANCIAL VALIDATION
+    # --------------------------------------------------
+
+    def validate_total_amount(self, value):
+
+        if value < 0:
+            raise serializers.ValidationError(
+                "Project amount cannot be negative."
+            )
+
+        return value
+
+    def validate_advance_percentage(self, value):
+
+        if value <= 0 or value > 100:
+            raise serializers.ValidationError(
+                "Advance percentage must be greater than 0 and at most 100."
+            )
+
+        return value
+
+    # --------------------------------------------------
+    # DISPLAY METHODS
+    # --------------------------------------------------
+
     def get_client_name(self, obj):
+
         if obj.client:
             return obj.client.name
+
         return None
 
     def get_project_manager_name(self, obj):
+
         manager = obj.project_manager
 
         if not manager:
             return None
 
-        full_name = f"{manager.first_name} {manager.last_name}".strip()
+        full_name = (
+            f"{manager.first_name} {manager.last_name}"
+        ).strip()
 
         return full_name or manager.username
 
     def get_client_user_name(self, obj):
+
         client_user = obj.client_user
 
         if not client_user:
@@ -74,14 +134,39 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         return client_user.username
 
+    # --------------------------------------------------
+    # CLIENT VALIDATION
+    # --------------------------------------------------
+
     def validate_client(self, value):
+
         if not value.is_active:
             raise serializers.ValidationError(
                 "Cannot create a project for an inactive client."
             )
+
+        request = self.context.get('request')
+
+        # Project Manager cannot change Client Company.
+        if (
+            self.instance
+            and request
+            and request.user.is_authenticated
+            and request.user.role == User.Role.PROJECT_MANAGER
+            and value != self.instance.client
+        ):
+            raise serializers.ValidationError(
+                "Project Manager cannot change the Client Company."
+            )
+
         return value
 
+    # --------------------------------------------------
+    # PROJECT MANAGER VALIDATION
+    # --------------------------------------------------
+
     def validate_project_manager(self, value):
+
         if value.role != User.Role.PROJECT_MANAGER:
             raise serializers.ValidationError(
                 "Selected user must be a Project Manager."
@@ -106,7 +191,12 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         return value
 
+    # --------------------------------------------------
+    # DATE VALIDATION
+    # --------------------------------------------------
+
     def validate(self, attrs):
+
         start_date = attrs.get(
             'start_date',
             getattr(self.instance, 'start_date', None)
@@ -119,13 +209,17 @@ class ProjectSerializer(serializers.ModelSerializer):
 
         if start_date and deadline and deadline < start_date:
             raise serializers.ValidationError({
-                'deadline': 'Deadline cannot be earlier than start date.'
+                'deadline':
+                    'Deadline cannot be earlier than start date.'
             })
 
         return attrs
 
 
-# Client Project Request Serializer
+# ======================================================
+# CLIENT PROJECT REQUEST SERIALIZER
+# ======================================================
+
 class ProjectRequestSerializer(serializers.ModelSerializer):
 
     client_name = serializers.CharField(
@@ -140,6 +234,7 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProjectRequest
+
         fields = [
             'id',
             'client',
@@ -175,6 +270,7 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, attrs):
+
         start_date = attrs.get('expected_start_date')
         deadline = attrs.get('expected_deadline')
 
@@ -187,6 +283,7 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+
         request = self.context.get('request')
         user = request.user
 
@@ -214,17 +311,22 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
         )
 
 
-# Admin Review Serializer
+# ======================================================
+# ADMIN PROJECT REQUEST REVIEW SERIALIZER
+# ======================================================
+
 class ProjectRequestReviewSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = ProjectRequest
+
         fields = [
             'status',
             'admin_feedback',
         ]
 
     def validate_status(self, value):
+
         allowed_statuses = [
             ProjectRequest.Status.APPROVED,
             ProjectRequest.Status.REJECTED,
@@ -239,10 +341,11 @@ class ProjectRequestReviewSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
-        status = attrs.get('status')
+
+        review_status = attrs.get('status')
         feedback = attrs.get('admin_feedback', '').strip()
 
-        if status in [
+        if review_status in [
             ProjectRequest.Status.REJECTED,
             ProjectRequest.Status.NEEDS_INFORMATION,
         ] and not feedback:

@@ -14,13 +14,17 @@ from projects.models import Project
 from tasks.models import Task, Comment, TaskAttachment, TaskActivity
 from notifications.models import Notification
 from audit_logs.models import AuditLog
+from payments.models import Payment
 
 
 class TaskAPITestCase(APITestCase):
 
     def setUp(self):
 
-        # Create Client
+        # --------------------------------------------------
+        # CREATE CLIENT COMPANY
+        # --------------------------------------------------
+
         self.client_obj = Client.objects.create(
             name="ABC Company",
             contact_person="John",
@@ -30,7 +34,10 @@ class TaskAPITestCase(APITestCase):
             is_active=True
         )
 
-        # Create Users
+        # --------------------------------------------------
+        # CREATE USERS
+        # --------------------------------------------------
+
         self.admin = User.objects.create_user(
             username="admin",
             email="admin@example.com",
@@ -67,7 +74,6 @@ class TaskAPITestCase(APITestCase):
             client=self.client_obj
         )
 
-        # Create another Project Manager
         self.other_manager = User.objects.create_user(
             username="manager2",
             email="manager2@example.com",
@@ -77,7 +83,10 @@ class TaskAPITestCase(APITestCase):
 
         today = timezone.localdate()
 
-        # Create Project
+        # --------------------------------------------------
+        # CREATE PROJECT
+        # --------------------------------------------------
+
         self.project = Project.objects.create(
             name="Website Development",
             description="Develop company website",
@@ -88,9 +97,15 @@ class TaskAPITestCase(APITestCase):
             deadline=today + timedelta(days=30)
         )
 
-        self.project.employees.add(self.employee)
+        self.project.employees.add(
+            self.employee,
+            self.other_employee
+        )
 
-        # Create another Project
+        # --------------------------------------------------
+        # CREATE ANOTHER PROJECT
+        # --------------------------------------------------
+
         self.other_project = Project.objects.create(
             name="Mobile App",
             description="Develop mobile application",
@@ -103,7 +118,26 @@ class TaskAPITestCase(APITestCase):
 
         self.other_project.employees.add(self.other_employee)
 
-        # Create Task
+        # --------------------------------------------------
+        # CREATE VERIFIED ADVANCE PAYMENT
+        # --------------------------------------------------
+
+        # Existing task creation tests need a paid project.
+        # This represents a successfully verified payment.
+
+        self.payment = Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.ADVANCE,
+            amount="15000.00",
+            status=Payment.PaymentStatus.PAID,
+            transaction_code="TEST-ADVANCE-001"
+        )
+
+        # --------------------------------------------------
+        # CREATE TASKS
+        # --------------------------------------------------
+
         self.task = Task.objects.create(
             project=self.project,
             title="Create Login API",
@@ -122,7 +156,12 @@ class TaskAPITestCase(APITestCase):
             due_date=today + timedelta(days=10)
         )
 
+        # --------------------------------------------------
+        # API URLS
+        # --------------------------------------------------
+
         self.task_url = reverse('tasks-list')
+
         self.task_detail_url = reverse(
             'tasks-detail',
             args=[self.task.id]
@@ -132,7 +171,12 @@ class TaskAPITestCase(APITestCase):
         self.attachment_url = reverse('attachments-list')
         self.activity_url = reverse('activities-list')
 
+    # --------------------------------------------------
+    # COMMON TASK DATA
+    # --------------------------------------------------
+
     def project_data(self, **overrides):
+
         data = {
             "project": self.project.id,
             "title": "New Task",
@@ -145,9 +189,12 @@ class TaskAPITestCase(APITestCase):
         }
 
         data.update(overrides)
+
         return data
 
-    # ---------------- TASK TESTS ----------------
+    # ==================================================
+    # TASK TESTS
+    # ==================================================
 
     def test_admin_can_create_task(self):
 
@@ -169,9 +216,14 @@ class TaskAPITestCase(APITestCase):
             data
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
-        task = Task.objects.get(title="Create Dashboard API")
+        task = Task.objects.get(
+            title="Create Dashboard API"
+        )
 
         self.assertEqual(task.created_by, self.admin)
 
@@ -202,9 +254,15 @@ class TaskAPITestCase(APITestCase):
             ).isoformat()
         }
 
-        response = self.client.post(self.task_url, data)
+        response = self.client.post(
+            self.task_url,
+            data
+        )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
     def test_project_manager_cannot_create_task_in_other_project(self):
 
@@ -219,9 +277,15 @@ class TaskAPITestCase(APITestCase):
             ).isoformat()
         }
 
-        response = self.client.post(self.task_url, data)
+        response = self.client.post(
+            self.task_url,
+            data
+        )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
     def test_employee_cannot_create_task(self):
 
@@ -235,9 +299,127 @@ class TaskAPITestCase(APITestCase):
             ).isoformat()
         }
 
-        response = self.client.post(self.task_url, data)
+        response = self.client.post(
+            self.task_url,
+            data
+        )
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+
+    # --------------------------------------------------
+    # PAYMENT RESTRICTION TESTS
+    # --------------------------------------------------
+
+    def test_task_creation_blocked_without_verified_payment(self):
+
+        # Remove verified payment.
+        self.payment.delete()
+
+        self.client.force_authenticate(self.manager)
+
+        data = self.project_data(
+            title="Task Without Payment"
+        )
+
+        response = self.client.post(
+            self.task_url,
+            data
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.assertFalse(
+            Task.objects.filter(
+                title="Task Without Payment"
+            ).exists()
+        )
+
+    def test_task_creation_blocked_with_pending_payment(self):
+
+        self.payment.status = Payment.PaymentStatus.PENDING
+        self.payment.save(update_fields=['status'])
+
+        self.client.force_authenticate(self.manager)
+
+        data = self.project_data(
+            title="Task With Pending Payment"
+        )
+
+        response = self.client.post(
+            self.task_url,
+            data
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.assertFalse(
+            Task.objects.filter(
+                title="Task With Pending Payment"
+            ).exists()
+        )
+
+    def test_employee_assignment_blocked_without_verified_payment(self):
+
+        # Remove verified payment.
+        self.payment.delete()
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.patch(
+            self.task_detail_url,
+            {
+                "assigned_to": self.other_employee.id
+            }
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.task.refresh_from_db()
+
+        # Assignment must remain unchanged.
+        self.assertEqual(
+            self.task.assigned_to,
+            self.employee
+        )
+
+    def test_employee_assignment_allowed_with_verified_payment(self):
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.patch(
+            self.task_detail_url,
+            {
+                "assigned_to": self.other_employee.id
+            }
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.task.refresh_from_db()
+
+        self.assertEqual(
+            self.task.assigned_to,
+            self.other_employee
+        )
+
+    # --------------------------------------------------
+    # TASK LIST TESTS
+    # --------------------------------------------------
 
     def test_admin_can_view_all_tasks(self):
 
@@ -245,8 +427,15 @@ class TaskAPITestCase(APITestCase):
 
         response = self.client.get(self.task_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 2)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            response.data['count'],
+            2
+        )
 
     def test_project_manager_can_view_own_tasks(self):
 
@@ -254,8 +443,15 @@ class TaskAPITestCase(APITestCase):
 
         response = self.client.get(self.task_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            response.data['count'],
+            1
+        )
 
     def test_employee_can_view_assigned_tasks(self):
 
@@ -263,8 +459,15 @@ class TaskAPITestCase(APITestCase):
 
         response = self.client.get(self.task_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            response.data['count'],
+            1
+        )
 
     def test_employee_cannot_view_unassigned_task(self):
 
@@ -277,7 +480,14 @@ class TaskAPITestCase(APITestCase):
 
         response = self.client.get(url)
 
-        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND
+        )
+
+    # --------------------------------------------------
+    # TASK UPDATE TESTS
+    # --------------------------------------------------
 
     def test_admin_can_update_task(self):
 
@@ -288,11 +498,17 @@ class TaskAPITestCase(APITestCase):
             {"priority": "HIGH"}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
 
         self.task.refresh_from_db()
 
-        self.assertEqual(self.task.priority, "HIGH")
+        self.assertEqual(
+            self.task.priority,
+            "HIGH"
+        )
 
         self.assertTrue(
             TaskActivity.objects.filter(
@@ -310,11 +526,17 @@ class TaskAPITestCase(APITestCase):
             {"status": "IN_PROGRESS"}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
 
         self.task.refresh_from_db()
 
-        self.assertEqual(self.task.status, "IN_PROGRESS")
+        self.assertEqual(
+            self.task.status,
+            "IN_PROGRESS"
+        )
 
     def test_employee_cannot_update_task_priority(self):
 
@@ -325,7 +547,10 @@ class TaskAPITestCase(APITestCase):
             {"priority": "HIGH"}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
 
     def test_employee_cannot_update_task_assigned_to_other_employee(self):
 
@@ -333,10 +558,20 @@ class TaskAPITestCase(APITestCase):
 
         response = self.client.patch(
             self.task_detail_url,
-            {"status": "IN_PROGRESS", "priority": "HIGH"}
+            {
+                "status": "IN_PROGRESS",
+                "priority": "HIGH"
+            }
         )
 
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+
+    # --------------------------------------------------
+    # TASK VALIDATION TESTS
+    # --------------------------------------------------
 
     def test_due_date_cannot_be_in_past(self):
 
@@ -350,9 +585,15 @@ class TaskAPITestCase(APITestCase):
             ).isoformat()
         }
 
-        response = self.client.post(self.task_url, data)
+        response = self.client.post(
+            self.task_url,
+            data
+        )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
     def test_task_project_cannot_be_changed(self):
 
@@ -360,10 +601,19 @@ class TaskAPITestCase(APITestCase):
 
         response = self.client.patch(
             self.task_detail_url,
-            {"project": self.other_project.id}
+            {
+                "project": self.other_project.id
+            }
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    # --------------------------------------------------
+    # TASK SEARCH AND FILTER TESTS
+    # --------------------------------------------------
 
     def test_task_search(self):
 
@@ -374,8 +624,15 @@ class TaskAPITestCase(APITestCase):
             {"search": "Login"}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            response.data['count'],
+            1
+        )
 
     def test_task_filter_by_status(self):
 
@@ -386,10 +643,19 @@ class TaskAPITestCase(APITestCase):
             {"status": "TODO"}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 2)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
 
-    # ---------------- TASK AUDIT LOG TESTS ----------------
+        self.assertEqual(
+            response.data['count'],
+            2
+        )
+
+    # ==================================================
+    # TASK AUDIT LOG TESTS
+    # ==================================================
 
     def test_task_creation_creates_audit_log(self):
 
@@ -409,7 +675,9 @@ class TaskAPITestCase(APITestCase):
             status.HTTP_201_CREATED
         )
 
-        task = Task.objects.get(title="Audit Test Task")
+        task = Task.objects.get(
+            title="Audit Test Task"
+        )
 
         self.assertTrue(
             AuditLog.objects.filter(
@@ -472,6 +740,10 @@ class TaskAPITestCase(APITestCase):
         )
 
 
+# ==================================================
+# COMMENT TESTS
+# ==================================================
+
 class CommentAPITestCase(TaskAPITestCase):
 
     def test_employee_can_create_comment_on_assigned_task(self):
@@ -488,7 +760,10 @@ class CommentAPITestCase(TaskAPITestCase):
             data
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
         self.assertTrue(
             Comment.objects.filter(
@@ -511,7 +786,10 @@ class CommentAPITestCase(TaskAPITestCase):
             data
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
     def test_project_manager_can_create_comment_on_own_project(self):
 
@@ -527,7 +805,10 @@ class CommentAPITestCase(TaskAPITestCase):
             data
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
     def test_client_can_comment_on_own_company_task(self):
 
@@ -543,7 +824,10 @@ class CommentAPITestCase(TaskAPITestCase):
             data
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
     def test_empty_comment_is_rejected(self):
 
@@ -559,7 +843,10 @@ class CommentAPITestCase(TaskAPITestCase):
             data
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
     def test_comment_owner_can_update_comment(self):
 
@@ -581,11 +868,17 @@ class CommentAPITestCase(TaskAPITestCase):
             {"message": "Updated comment"}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
 
         comment.refresh_from_db()
 
-        self.assertEqual(comment.message, "Updated comment")
+        self.assertEqual(
+            comment.message,
+            "Updated comment"
+        )
 
     def test_comment_owner_can_delete_comment(self):
 
@@ -604,10 +897,15 @@ class CommentAPITestCase(TaskAPITestCase):
 
         response = self.client.delete(url)
 
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT
+        )
 
         self.assertFalse(
-            Comment.objects.filter(id=comment.id).exists()
+            Comment.objects.filter(
+                id=comment.id
+            ).exists()
         )
 
     def test_employee_can_view_only_assigned_task_comments(self):
@@ -628,10 +926,19 @@ class CommentAPITestCase(TaskAPITestCase):
 
         response = self.client.get(self.comment_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
 
-    # ---------------- COMMENT AUDIT LOG TESTS ----------------
+        self.assertEqual(
+            response.data['count'],
+            1
+        )
+
+    # --------------------------------------------------
+    # COMMENT AUDIT LOG TESTS
+    # --------------------------------------------------
 
     def test_comment_creation_creates_audit_log(self):
 
@@ -733,6 +1040,10 @@ class CommentAPITestCase(TaskAPITestCase):
         )
 
 
+# ==================================================
+# TASK ATTACHMENT TESTS
+# ==================================================
+
 class TaskAttachmentAPITestCase(TaskAPITestCase):
 
     def test_employee_can_upload_attachment_to_assigned_task(self):
@@ -756,7 +1067,10 @@ class TaskAttachmentAPITestCase(TaskAPITestCase):
             format="multipart"
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
         self.assertTrue(
             TaskAttachment.objects.filter(
@@ -786,7 +1100,10 @@ class TaskAttachmentAPITestCase(TaskAPITestCase):
             format="multipart"
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
 
     def test_admin_can_upload_attachment(self):
 
@@ -809,7 +1126,10 @@ class TaskAttachmentAPITestCase(TaskAPITestCase):
             format="multipart"
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
 
     def test_attachment_owner_can_delete_attachment(self):
 
@@ -831,13 +1151,20 @@ class TaskAttachmentAPITestCase(TaskAPITestCase):
 
         response = self.client.delete(url)
 
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-
-        self.assertFalse(
-            TaskAttachment.objects.filter(id=attachment.id).exists()
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT
         )
 
-    # ---------------- ATTACHMENT AUDIT LOG TESTS ----------------
+        self.assertFalse(
+            TaskAttachment.objects.filter(
+                id=attachment.id
+            ).exists()
+        )
+
+    # --------------------------------------------------
+    # ATTACHMENT AUDIT LOG TESTS
+    # --------------------------------------------------
 
     def test_attachment_creation_creates_audit_log(self):
 
@@ -914,6 +1241,10 @@ class TaskAttachmentAPITestCase(TaskAPITestCase):
         )
 
 
+# ==================================================
+# TASK ACTIVITY TESTS
+# ==================================================
+
 class TaskActivityAPITestCase(TaskAPITestCase):
 
     def test_admin_can_view_all_activities(self):
@@ -936,8 +1267,15 @@ class TaskActivityAPITestCase(TaskAPITestCase):
 
         response = self.client.get(self.activity_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 2)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            response.data['count'],
+            2
+        )
 
     def test_employee_can_view_assigned_task_activities(self):
 
@@ -959,8 +1297,15 @@ class TaskActivityAPITestCase(TaskAPITestCase):
 
         response = self.client.get(self.activity_url)
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            response.data['count'],
+            1
+        )
 
     def test_activity_api_is_read_only(self):
 

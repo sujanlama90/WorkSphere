@@ -1,5 +1,5 @@
-from rest_framework.routers import DefaultRouter
 from django.urls import path
+from rest_framework.routers import DefaultRouter
 
 from .views import (
     TicketViewSet,
@@ -9,35 +9,40 @@ from .views import (
     TicketPrioritySettingUpdateView,
 )
 
+
 router = DefaultRouter()
 
+# Ticket comments
 router.register(
     'comments',
     TicketCommentViewSet,
-    basename='ticket-comments'
+    basename='ticket-comments',
 )
 
+# Ticket attachments
 router.register(
     'attachments',
     TicketAttachmentViewSet,
-    basename='ticket-attachments'
+    basename='ticket-attachments',
 )
 
+# Main ticket endpoints
 router.register(
     '',
     TicketViewSet,
-    basename='tickets'
+    basename='tickets',
 )
+
 
 urlpatterns = [
     path(
         'priority-settings/',
         TicketPrioritySettingListView.as_view(),
-        name='ticket-priority-settings'
+        name='ticket-priority-settings',
     ),
     path(
         'priority-settings/<int:pk>/',
         TicketPrioritySettingUpdateView.as_view(),
-        name='ticket-priority-setting-update'
+        name='ticket-priority-setting-update',
     ),
 ] + router.urls

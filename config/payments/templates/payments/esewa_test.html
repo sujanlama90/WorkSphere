@@ -1,0 +1,58 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>WorkSphere eSewa Test</title>
+</head>
+<body>
+    <h2>WorkSphere - eSewa Sandbox Payment</h2>
+    <p>Advance Payment: Rs. 15,000</p>
+
+    <form
+        id="esewaForm"
+        action="https://rc-epay.esewa.com.np/api/epay/main/v2/form"
+        method="POST"
+    >
+        <input type="hidden" name="amount" value="15000.00">
+        <input type="hidden" name="tax_amount" value="0">
+        <input type="hidden" name="total_amount" value="15000.00">
+
+        <input
+            type="hidden"
+            name="transaction_uuid"
+            value="6ff92edf-3fd8-431b-b835-6b0c6c641db1"
+        >
+
+        <input type="hidden" name="product_code" value="EPAYTEST">
+        <input type="hidden" name="product_service_charge" value="0">
+        <input type="hidden" name="product_delivery_charge" value="0">
+
+        <input
+            type="hidden"
+            name="success_url"
+            value="https://yoyo-dormitory-lesser.ngrok-free.dev/api/payments/esewa/success/"
+        >
+
+        <input
+            type="hidden"
+            name="failure_url"
+            value="https://yoyo-dormitory-lesser.ngrok-free.dev/api/payments/esewa/failure/"
+        >
+
+        <input
+            type="hidden"
+            name="signed_field_names"
+            value="total_amount,transaction_uuid,product_code"
+        >
+
+        <input
+            type="hidden"
+            name="signature"
+            value="DtZq+oXp8obint42ekY5NZQWPzk6s71GFL+lGM9Y4qM="
+        >
+
+        <button type="submit">Pay with eSewa</button>
+    </form>
+</body>
+</html>

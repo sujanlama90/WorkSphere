@@ -6,6 +6,7 @@ from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 
 from django_filters.rest_framework import DjangoFilterBackend
 
@@ -17,13 +18,19 @@ from .serializers import (
 )
 
 from .permissions import ProjectPermission, ProjectRequestPermission
+
 from accounts.models import User
 from notifications.models import Notification
 from audit_logs.utils import create_audit_log
 from core.email_service import send_work_sphere_email
 
+from payments.models import Payment
 
-# Project ViewSet
+
+# --------------------------------------------------
+# PROJECT VIEWSET
+# --------------------------------------------------
+
 class ProjectViewSet(ModelViewSet):
 
     serializer_class = ProjectSerializer
@@ -62,29 +69,39 @@ class ProjectViewSet(ModelViewSet):
 
     ordering = ['-created_at']
 
+    # --------------------------------------------------
+    # QUERYSET
+    # --------------------------------------------------
+
     def get_queryset(self):
 
         user = self.request.user
 
+        queryset = Project.objects.select_related(
+            'client',
+            'client_user',
+            'project_manager',
+        ).prefetch_related(
+            'employees'
+        ).order_by('-created_at')
+
         if user.role == User.Role.ADMIN:
-            return Project.objects.all().order_by('-created_at')
+            return queryset
 
         if user.role == User.Role.PROJECT_MANAGER:
-            return Project.objects.filter(
-                project_manager=user
-            ).order_by('-created_at')
+            return queryset.filter(project_manager=user)
 
         if user.role == User.Role.EMPLOYEE:
-            return Project.objects.filter(
-                employees=user
-            ).order_by('-created_at')
+            return queryset.filter(employees=user)
 
         if user.role == User.Role.CLIENT:
-            return Project.objects.filter(
-                client_user=user
-            ).order_by('-created_at')
+            return queryset.filter(client_user=user)
 
         return Project.objects.none()
+
+    # --------------------------------------------------
+    # CREATE PROJECT
+    # --------------------------------------------------
 
     def perform_create(self, serializer):
 
@@ -157,10 +174,54 @@ class ProjectViewSet(ModelViewSet):
                 )
             )
 
+    # --------------------------------------------------
+    # UPDATE PROJECT
+    # --------------------------------------------------
+
     def perform_update(self, serializer):
 
         project = serializer.instance
+
         old_status = project.status
+
+        # Get the requested new status.
+        new_status = serializer.validated_data.get(
+            'status',
+            old_status
+        )
+
+        # --------------------------------------------------
+        # PAYMENT VERIFICATION BEFORE PROJECT START
+        # --------------------------------------------------
+
+        if (
+            old_status != Project.Status.IN_PROGRESS
+            and new_status == Project.Status.IN_PROGRESS
+        ):
+
+            has_verified_payment = Payment.objects.filter(
+                project=project,
+                status=Payment.PaymentStatus.PAID,
+                payment_type__in=[
+                    Payment.PaymentType.ADVANCE,
+                    Payment.PaymentType.FULL,
+                ]
+            ).exists()
+
+            if not has_verified_payment:
+
+                raise ValidationError({
+                    "status": (
+                        "Project cannot be started. "
+                        "Client must complete and verify Advance "
+                        "or Full Payment first."
+                    )
+                })
+
+        # Save employee IDs before updating the project.
+        old_employee_ids = set(
+            project.employees.values_list('id', flat=True)
+        )
 
         project = serializer.save()
 
@@ -171,8 +232,54 @@ class ProjectViewSet(ModelViewSet):
             description=f"Updated project '{project.name}'."
         )
 
-        # Send notification and email only when status changes
-        # from another status to COMPLETED.
+        # Find employees who are newly assigned to this project.
+        newly_assigned_employees = project.employees.filter(
+            is_active=True
+        ).exclude(
+            id__in=old_employee_ids
+        )
+
+        # Notify newly assigned employees only.
+        for employee in newly_assigned_employees:
+
+            Notification.objects.create(
+                recipient=employee,
+                actor=self.request.user,
+                title="New Project Assigned",
+                message=(
+                    f"You have been assigned to project "
+                    f"'{project.name}'."
+                ),
+                notification_type=Notification.NotificationType.PROJECT
+            )
+
+            # Email to newly assigned Employee.
+            if employee.email:
+
+                employee_name = (
+                    employee.first_name or employee.username
+                )
+
+                transaction.on_commit(
+                    lambda email=employee.email,
+                    name=employee_name,
+                    project_name=project.name: send_work_sphere_email(
+                        subject="New Project Assigned - WorkSphere",
+                        title="New Project Assigned",
+                        message=(
+                            f"You have been assigned to project "
+                            f"'{project_name}'. Please check your "
+                            f"WorkSphere dashboard for project details."
+                        ),
+                        recipient_email=email,
+                        name=name,
+                    )
+                )
+
+        # --------------------------------------------------
+        # PROJECT COMPLETION NOTIFICATION
+        # --------------------------------------------------
+
         if (
             old_status != Project.Status.COMPLETED
             and project.status == Project.Status.COMPLETED
@@ -212,6 +319,10 @@ class ProjectViewSet(ModelViewSet):
                         )
                     )
 
+    # --------------------------------------------------
+    # DELETE PROJECT
+    # --------------------------------------------------
+
     def perform_destroy(self, instance):
 
         create_audit_log(
@@ -224,7 +335,10 @@ class ProjectViewSet(ModelViewSet):
         super().perform_destroy(instance)
 
 
-# Project Request ViewSet
+# --------------------------------------------------
+# PROJECT REQUEST VIEWSET
+# --------------------------------------------------
+
 class ProjectRequestViewSet(ModelViewSet):
 
     permission_classes = [ProjectRequestPermission]
@@ -239,19 +353,32 @@ class ProjectRequestViewSet(ModelViewSet):
 
         return ProjectRequestSerializer
 
+    # --------------------------------------------------
+    # QUERYSET
+    # --------------------------------------------------
+
     def get_queryset(self):
 
         user = self.request.user
 
+        queryset = ProjectRequest.objects.select_related(
+            'client',
+            'requested_by',
+            'reviewed_by',
+            'project',
+        ).order_by('-created_at')
+
         if user.role == User.Role.ADMIN:
-            return ProjectRequest.objects.all().order_by('-created_at')
+            return queryset
 
         if user.role == User.Role.CLIENT and user.client:
-            return ProjectRequest.objects.filter(
-                requested_by=user
-            ).order_by('-created_at')
+            return queryset.filter(requested_by=user)
 
         return ProjectRequest.objects.none()
+
+    # --------------------------------------------------
+    # CREATE PROJECT REQUEST
+    # --------------------------------------------------
 
     def perform_create(self, serializer):
 
@@ -267,16 +394,21 @@ class ProjectRequestViewSet(ModelViewSet):
             )
         )
 
+    # --------------------------------------------------
+    # ADMIN REVIEW PROJECT REQUEST
+    # --------------------------------------------------
+
     @action(detail=True, methods=['post'], url_path='review')
     def review(self, request, pk=None):
 
         project_request = self.get_object()
 
-        # Already reviewed requests cannot be reviewed again
+        # Already reviewed requests cannot be reviewed again.
         if project_request.status not in [
             ProjectRequest.Status.PENDING,
             ProjectRequest.Status.NEEDS_INFORMATION,
         ]:
+
             return Response(
                 {"detail": "This request has already been reviewed."},
                 status=status.HTTP_400_BAD_REQUEST
@@ -290,7 +422,7 @@ class ProjectRequestViewSet(ModelViewSet):
         review_serializer = ProjectRequestReviewSerializer(
             project_request,
             data=review_data,
-            partial=True
+            partial=False
         )
 
         review_serializer.is_valid(raise_exception=True)
@@ -306,12 +438,13 @@ class ProjectRequestViewSet(ModelViewSet):
 
         with transaction.atomic():
 
-            # Approve request and create project
+            # APPROVE REQUEST AND CREATE PROJECT
             if new_status == ProjectRequest.Status.APPROVED:
 
                 manager_id = request.data.get('project_manager')
 
                 if not manager_id:
+
                     return Response(
                         {
                             "project_manager":
@@ -327,6 +460,7 @@ class ProjectRequestViewSet(ModelViewSet):
                 ).first()
 
                 if not manager:
+
                     return Response(
                         {
                             "project_manager":
@@ -335,6 +469,8 @@ class ProjectRequestViewSet(ModelViewSet):
                         status=status.HTTP_400_BAD_REQUEST
                     )
 
+                # Project starts in PLANNING.
+                # No payment is required to create a project.
                 project = Project.objects.create(
                     name=project_request.name,
                     description=project_request.description,
@@ -344,11 +480,12 @@ class ProjectRequestViewSet(ModelViewSet):
                     project_manager=manager,
                     start_date=project_request.expected_start_date,
                     deadline=project_request.expected_deadline,
+                    status=Project.Status.PLANNING,
                 )
 
                 project_request.project = project
 
-                # Notify assigned Project Manager
+                # Notify assigned Project Manager.
                 Notification.objects.create(
                     recipient=manager,
                     actor=request.user,
@@ -375,7 +512,7 @@ class ProjectRequestViewSet(ModelViewSet):
                     )
                 )
 
-            # Save review decision
+            # SAVE REVIEW DECISION
             project_request.status = new_status
             project_request.admin_feedback = feedback
             project_request.reviewed_by = request.user
@@ -393,7 +530,7 @@ class ProjectRequestViewSet(ModelViewSet):
                 )
             )
 
-            # Notify only the Client User who submitted the request
+            # Notify the Client User who submitted the request.
             client_users = User.objects.filter(
                 id=project_request.requested_by_id,
                 role=User.Role.CLIENT,
@@ -439,6 +576,7 @@ class ProjectRequestViewSet(ModelViewSet):
                 email_subject = (
                     "Additional Information Required - WorkSphere"
                 )
+
                 email_title = "More Information Required"
                 email_message = message
 
@@ -452,8 +590,7 @@ class ProjectRequestViewSet(ModelViewSet):
                     notification_type=Notification.NotificationType.PROJECT
                 )
 
-        # Send emails after successful database transaction
-
+        # Send emails after successful database transaction.
         client_user = project_request.requested_by
 
         if (
@@ -475,7 +612,7 @@ class ProjectRequestViewSet(ModelViewSet):
                 )
             )
 
-        # Project assignment email to Project Manager
+        # Project assignment email to Project Manager.
         if (
             new_status == ProjectRequest.Status.APPROVED
             and manager
@@ -503,11 +640,15 @@ class ProjectRequestViewSet(ModelViewSet):
             status=status.HTTP_200_OK
         )
 
-    # Client Resubmit Additional Information
+    # --------------------------------------------------
+    # CLIENT RESUBMIT ADDITIONAL INFORMATION
+    # --------------------------------------------------
+
     @action(detail=True, methods=['post'], url_path='resubmit')
     def resubmit(self, request, pk=None):
 
         if request.user.role != User.Role.CLIENT:
+
             return Response(
                 {"detail": "Only clients can resubmit requests."},
                 status=status.HTTP_403_FORBIDDEN
@@ -515,8 +656,8 @@ class ProjectRequestViewSet(ModelViewSet):
 
         project_request = self.get_object()
 
-        # Only NEEDS_INFORMATION requests can be resubmitted
         if project_request.status != ProjectRequest.Status.NEEDS_INFORMATION:
+
             return Response(
                 {
                     "detail":
@@ -530,6 +671,7 @@ class ProjectRequestViewSet(ModelViewSet):
         ).strip()
 
         if not additional_information:
+
             return Response(
                 {
                     "additional_information":
@@ -540,20 +682,19 @@ class ProjectRequestViewSet(ModelViewSet):
 
         with transaction.atomic():
 
-            # Preserve previous requirements
+            # Preserve previous requirements.
             project_request.requirements = (
                 f"{project_request.requirements}\n\n"
                 f"Additional Information:\n{additional_information}"
             ).strip()
 
-            # Send request back to Admin review
             project_request.status = ProjectRequest.Status.PENDING
             project_request.admin_feedback = ""
             project_request.reviewed_by = None
 
             project_request.save()
 
-            # Notify all active Admin users
+            # Notify all active Admin users.
             admins = User.objects.filter(
                 role=User.Role.ADMIN,
                 is_active=True

@@ -1,12 +1,15 @@
 from django.utils import timezone
+from django.db import IntegrityError, transaction
+from django.db.models import F
+
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
-from django.db import IntegrityError, transaction
 
 from .models import TimeEntry
 from .serializers import TimeEntrySerializer
+
 from tasks.models import Task
 
 
@@ -24,9 +27,12 @@ class StartTimerView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Get task
         try:
-            task = Task.objects.get(id=task_id)
+            task = Task.objects.select_related(
+                'project',
+                'assigned_to'
+            ).get(id=task_id)
+
         except (Task.DoesNotExist, ValueError, TypeError):
             return Response(
                 {'error': 'Task not found.'},
@@ -40,51 +46,97 @@ class StartTimerView(APIView):
             pass
 
         elif user.role == 'PROJECT_MANAGER':
+
             if task.project.project_manager_id != user.id:
                 return Response(
-                    {'error': 'You do not have permission for this task.'},
+                    {
+                        'error': (
+                            'You do not have permission '
+                            'for this task.'
+                        )
+                    },
                     status=status.HTTP_403_FORBIDDEN
                 )
 
         elif user.role == 'EMPLOYEE':
+
             if task.assigned_to_id != user.id:
                 return Response(
-                    {'error': 'You do not have permission for this task.'},
+                    {
+                        'error': (
+                            'You do not have permission '
+                            'for this task.'
+                        )
+                    },
                     status=status.HTTP_403_FORBIDDEN
                 )
 
         else:
             return Response(
-                {'error': 'You do not have permission to track time.'},
+                {
+                    'error': (
+                        'You do not have permission '
+                        'to track time.'
+                    )
+                },
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Check if timer is already running
-        running_timer = TimeEntry.objects.filter(
-            user=user,
-            end_time__isnull=True
-        ).first()
-
-        if running_timer:
+        # Completed task validation
+        if task.status == 'COMPLETED':
             return Response(
-                {'error': 'You already have a running timer.'},
+                {
+                    'error': (
+                        'You cannot track time '
+                        'for a completed task.'
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Start timer with database protection
+        # Check existing running timer
+        running_timer = TimeEntry.objects.filter(
+            user=user,
+            end_time__isnull=True
+        ).exists()
+
+        if running_timer:
+            return Response(
+                {
+                    'error': (
+                        'You already have a running timer.'
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        description = request.data.get('description', '')
+
+        if not isinstance(description, str):
+            return Response(
+                {
+                    'error': 'Description must be a string.'
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         try:
             with transaction.atomic():
 
                 time_entry = TimeEntry.objects.create(
                     task=task,
                     user=user,
-                    description=request.data.get('description', ''),
+                    description=description.strip(),
                     start_time=timezone.now()
                 )
 
         except IntegrityError:
             return Response(
-                {'error': 'You already have a running timer.'},
+                {
+                    'error': (
+                        'You already have a running timer.'
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
@@ -95,6 +147,7 @@ class StartTimerView(APIView):
             status=status.HTTP_201_CREATED
         )
 
+
 class StopTimerView(APIView):
 
     permission_classes = [IsAuthenticated]
@@ -102,34 +155,47 @@ class StopTimerView(APIView):
     def post(self, request):
 
         time_entry_id = request.data.get('time_entry')
+
         if not time_entry_id:
             return Response(
-                {'error': 'Time entry ID is required.'},
+                {
+                    'error': 'Time entry ID is required.'
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        # Get running timer belonging to logged-in user
         try:
-            time_entry = TimeEntry.objects.get(
-                id=time_entry_id,
-                user=request.user,
-                end_time__isnull=True
-            )
+            with transaction.atomic():
+
+                time_entry = TimeEntry.objects.select_for_update().get(
+                    id=time_entry_id,
+                    user=request.user,
+                    end_time__isnull=True
+                )
+
+                end_time = timezone.now()
+
+                time_entry.end_time = end_time
+
+                time_entry.duration = (
+                    end_time - time_entry.start_time
+                )
+
+                time_entry.save(
+                    update_fields=[
+                        'end_time',
+                        'duration',
+                        'updated_at'
+                    ]
+                )
+
         except (TimeEntry.DoesNotExist, ValueError, TypeError):
             return Response(
-                {'error': 'Running timer not found.'},
+                {
+                    'error': 'Running timer not found.'
+                },
                 status=status.HTTP_404_NOT_FOUND
             )
-
-        # Stop timer
-        time_entry.end_time = timezone.now()
-
-        # Calculate total duration
-        time_entry.duration = (
-            time_entry.end_time - time_entry.start_time
-        )
-
-        time_entry.save()
 
         serializer = TimeEntrySerializer(time_entry)
 
@@ -148,17 +214,26 @@ class TimeHistoryView(generics.ListAPIView):
 
         user = self.request.user
 
+        queryset = TimeEntry.objects.select_related(
+            'user',
+            'task',
+            'task__project'
+        )
+
         if user.role == 'ADMIN':
-            return TimeEntry.objects.all().order_by('-created_at')
+
+            return queryset.order_by('-start_time')
 
         elif user.role == 'PROJECT_MANAGER':
-            return TimeEntry.objects.filter(
+
+            return queryset.filter(
                 task__project__project_manager=user
-            ).order_by('-created_at')
+            ).order_by('-start_time')
 
         elif user.role == 'EMPLOYEE':
-            return TimeEntry.objects.filter(
-                user=user
-            ).order_by('-created_at')
 
-        return TimeEntry.objects.none()
+            return queryset.filter(
+                user=user
+            ).order_by('-start_time')
+
+        return queryset.none()

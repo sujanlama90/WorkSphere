@@ -1,10 +1,10 @@
-
 from django.urls import reverse
 from rest_framework.test import APITestCase
 from rest_framework import status
-
 from accounts.models import User
-from .models import Client
+from unittest.mock import patch
+from notifications.models import Notification
+from .models import Client, ClientJoinRequest
 
 
 class ClientAPITestCase(APITestCase):
@@ -158,6 +158,7 @@ class ClientAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
+        # Client user should see only active companies
         self.assertEqual(response.data['count'], 1)
 
         company_names = [
@@ -168,9 +169,10 @@ class ClientAPITestCase(APITestCase):
         self.assertIn("ABC Technologies", company_names)
         self.assertNotIn("Inactive Technologies", company_names)
 
+        # Client user should receive only id and name
         self.assertTrue(
             all(
-                item['is_active']
+                set(item.keys()) == {'id', 'name'}
                 for item in response.data['results']
             )
         )
@@ -309,3 +311,395 @@ class ClientAPITestCase(APITestCase):
         ]
 
         self.assertEqual(names, sorted(names))
+
+
+class ClientJoinRequestAPITestCase(APITestCase):
+
+    def setUp(self):
+        self.password = "WorkSphere@2026Strong"
+
+        self.admin = User.objects.create_user(
+            username="joinadmin",
+            email="joinadmin@example.com",
+            password=self.password,
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+
+        self.manager = User.objects.create_user(
+            username="joinmanager",
+            email="joinmanager@example.com",
+            password=self.password,
+            role=User.Role.PROJECT_MANAGER,
+        )
+
+        self.employee = User.objects.create_user(
+            username="joinemployee",
+            email="joinemployee@example.com",
+            password=self.password,
+            role=User.Role.EMPLOYEE,
+        )
+
+        self.client_user = User.objects.create_user(
+            username="joinclient",
+            email="joinclient@example.com",
+            password=self.password,
+            role=User.Role.CLIENT,
+        )
+
+        self.another_client = User.objects.create_user(
+            username="anotherclient",
+            email="anotherclient@example.com",
+            password=self.password,
+            role=User.Role.CLIENT,
+        )
+
+        self.company = Client.objects.create(
+            name="ABC Technologies",
+            contact_person="Ram Sharma",
+            email="ram@abc.com",
+            phone="9800000000",
+            address="Kathmandu, Nepal",
+        )
+
+        self.inactive_company = Client.objects.create(
+            name="Inactive Technologies",
+            contact_person="Test Person",
+            email="inactive@example.com",
+            phone="9800000001",
+            address="Kathmandu, Nepal",
+            is_active=False,
+        )
+
+        self.url = reverse('join-requests-list')
+
+    # Create Tests
+
+    def test_client_can_submit_join_request(self):
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            self.url,
+            {'client': self.company.id}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED
+        )
+
+        self.assertTrue(
+            ClientJoinRequest.objects.filter(
+                user=self.client_user,
+                client=self.company,
+                status=ClientJoinRequest.Status.PENDING
+            ).exists()
+        )
+
+    def test_client_cannot_submit_duplicate_pending_request(self):
+        ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.company
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            self.url,
+            {'client': self.company.id}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_client_cannot_request_inactive_company(self):
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            self.url,
+            {'client': self.inactive_company.id}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_non_client_cannot_submit_join_request(self):
+        self.client.force_authenticate(user=self.employee)
+
+        response = self.client.post(
+            self.url,
+            {'client': self.company.id}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_manager_cannot_submit_join_request(self):
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.url,
+            {'client': self.company.id}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_already_assigned_client_cannot_submit_request(self):
+        self.client_user.client = self.company
+        self.client_user.save(update_fields=['client'])
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            self.url,
+            {'client': self.company.id}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    # Read Tests
+
+    def test_admin_can_view_all_join_requests(self):
+        ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.company
+        )
+
+        ClientJoinRequest.objects.create(
+            user=self.another_client,
+            client=self.company
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data['count'], 2)
+
+    def test_client_can_view_only_own_join_requests(self):
+        ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.company
+        )
+
+        ClientJoinRequest.objects.create(
+            user=self.another_client,
+            client=self.company
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data['count'], 1)
+
+        self.assertEqual(
+            response.data['results'][0]['client'],
+            self.company.id
+        )
+
+    def test_employee_cannot_view_join_requests(self):
+        self.client.force_authenticate(user=self.employee)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data['count'], 0)
+
+    # Review Tests
+
+    @patch('clients.views.send_work_sphere_email')
+    def test_admin_can_approve_join_request(self, mock_email):
+        join_request = ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.company
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        url = reverse(
+            'join-requests-review',
+            kwargs={'pk': join_request.id}
+        )
+
+        response = self.client.post(url, {
+            'status': 'APPROVED',
+            'admin_feedback': 'Welcome to ABC Technologies.'
+        })
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.client_user.refresh_from_db()
+        join_request.refresh_from_db()
+
+        self.assertEqual(self.client_user.client, self.company)
+
+        self.assertEqual(
+            join_request.status,
+            ClientJoinRequest.Status.APPROVED
+        )
+
+        self.assertEqual(
+            join_request.reviewed_by,
+            self.admin
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.client_user,
+                title="Company Join Request Approved"
+            ).exists()
+        )
+
+        mock_email.assert_called_once()
+
+    @patch('clients.views.send_work_sphere_email')
+    def test_admin_can_reject_join_request(self, mock_email):
+        join_request = ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.company
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        url = reverse(
+            'join-requests-review',
+            kwargs={'pk': join_request.id}
+        )
+
+        response = self.client.post(url, {
+            'status': 'REJECTED',
+            'admin_feedback': 'Please provide more information.'
+        })
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        join_request.refresh_from_db()
+        self.client_user.refresh_from_db()
+
+        self.assertEqual(
+            join_request.status,
+            ClientJoinRequest.Status.REJECTED
+        )
+
+        self.assertIsNone(self.client_user.client)
+
+        self.assertEqual(
+            join_request.admin_feedback,
+            'Please provide more information.'
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.client_user,
+                title="Company Join Request Rejected"
+            ).exists()
+        )
+
+        mock_email.assert_called_once()
+
+    @patch('clients.views.send_work_sphere_email')
+    def test_admin_cannot_approve_inactive_company_request(self, mock_email):
+        join_request = ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.inactive_company
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        url = reverse(
+            'join-requests-review',
+            kwargs={'pk': join_request.id}
+        )
+
+        response = self.client.post(url, {
+            'status': 'APPROVED'
+        })
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.client_user.refresh_from_db()
+
+        self.assertIsNone(self.client_user.client)
+
+        mock_email.assert_not_called()
+
+    def test_manager_cannot_review_join_request(self):
+        join_request = ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.company
+        )
+
+        self.client.force_authenticate(user=self.manager)
+
+        url = reverse(
+            'join-requests-review',
+            kwargs={'pk': join_request.id}
+        )
+
+        response = self.client.post(url, {
+            'status': 'APPROVED'
+        })
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+
+    def test_already_reviewed_request_cannot_be_reviewed_again(self):
+        join_request = ClientJoinRequest.objects.create(
+            user=self.client_user,
+            client=self.company,
+            status=ClientJoinRequest.Status.REJECTED
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        url = reverse(
+            'join-requests-review',
+            kwargs={'pk': join_request.id}
+        )
+
+        response = self.client.post(url, {
+            'status': 'APPROVED'
+        })
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )

@@ -14,6 +14,7 @@ from rest_framework.viewsets import ModelViewSet
 from .models import Client, ClientJoinRequest
 from .serializers import (
     ClientSerializer,
+    ClientListSerializer,
     ClientJoinRequestSerializer,
 )
 from .permissions import IsAdminOrProjectManager
@@ -63,6 +64,13 @@ class ClientViewSet(ModelViewSet):
             ).order_by('-created_at')
 
         return Client.objects.all().order_by('-created_at')
+
+    def get_serializer_class(self):
+
+        if self.request.user.role == 'CLIENT':
+            return ClientListSerializer
+
+        return ClientSerializer
 
     def get_permissions(self):
 

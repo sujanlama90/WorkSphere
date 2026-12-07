@@ -1,5 +1,6 @@
 
 from datetime import date, timedelta
+from unittest.mock import patch
 
 from django.urls import reverse
 from rest_framework.test import APITestCase
@@ -7,7 +8,7 @@ from rest_framework import status
 
 from accounts.models import User
 from clients.models import Client
-from .models import Project
+from .models import Project, ProjectRequest
 from notifications.models import Notification
 from audit_logs.models import AuditLog
 
@@ -85,7 +86,6 @@ class ProjectAPITestCase(APITestCase):
             client=self.other_company,
         )
 
-        # Existing project
         self.project = Project.objects.create(
             name="WorkSphere Development",
             description="Develop WorkSphere backend",
@@ -221,7 +221,7 @@ class ProjectAPITestCase(APITestCase):
 
         self.assertEqual(response.data['count'], 1)
 
-    def test_client_can_view_own_company_projects(self):
+    def test_client_can_view_own_projects(self):
         self.client.force_authenticate(user=self.client_user)
 
         response = self.client.get(self.url)
@@ -273,6 +273,69 @@ class ProjectAPITestCase(APITestCase):
         self.assertEqual(
             self.project.name,
             "Updated Project"
+        )
+
+    def test_manager_cannot_change_project_client(self):
+        self.client.force_authenticate(user=self.manager)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "client": self.other_company.id
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.project.refresh_from_db()
+
+        self.assertEqual(
+            self.project.client,
+            self.client_company
+        )
+
+    def test_manager_can_update_own_project_details(self):
+        self.client.force_authenticate(user=self.manager)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "name": "Updated By Project Manager",
+                "description": "Updated project description",
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+
+        self.project.refresh_from_db()
+
+        self.assertEqual(
+            self.project.name,
+            "Updated By Project Manager"
+        )
+
+        self.assertEqual(
+            self.project.description,
+            "Updated project description"
         )
 
     def test_employee_cannot_update_project(self):
@@ -371,7 +434,7 @@ class ProjectAPITestCase(APITestCase):
         )
 
     # --------------------------------------------------
-    # NOTIFICATION TEST
+    # NOTIFICATION TESTS
     # --------------------------------------------------
 
     def test_project_creation_sends_notifications(self):
@@ -401,6 +464,86 @@ class ProjectAPITestCase(APITestCase):
                 title="New Project Assigned",
             ).exists()
         )
+
+    def test_manager_assigning_new_employee_sends_notification_and_email(self):
+        self.client.force_authenticate(user=self.manager)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        with patch(
+            'projects.views.send_work_sphere_email'
+        ) as mock_email:
+
+            with self.captureOnCommitCallbacks(execute=True):
+
+                response = self.client.patch(
+                    url,
+                    {
+                        "employees": [
+                            self.employee.id,
+                            self.employee2.id,
+                        ]
+                    },
+                    format='json'
+                )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.employee2,
+                title="New Project Assigned",
+            ).exists()
+        )
+
+        mock_email.assert_called_once()
+
+    def test_existing_employee_does_not_receive_duplicate_notification(self):
+        self.client.force_authenticate(user=self.manager)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        with patch(
+            'projects.views.send_work_sphere_email'
+        ) as mock_email:
+
+            with self.captureOnCommitCallbacks(execute=True):
+
+                response = self.client.patch(
+                    url,
+                    {
+                        "employees": [
+                            self.employee.id,
+                        ]
+                    },
+                    format='json'
+                )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+
+        self.assertEqual(
+            Notification.objects.filter(
+                recipient=self.employee,
+                title="New Project Assigned",
+            ).count(),
+            0
+        )
+
+        mock_email.assert_not_called()
 
     # --------------------------------------------------
     # AUDIT LOG TESTS
@@ -487,4 +630,670 @@ class ProjectAPITestCase(APITestCase):
                 model_name='Project',
                 object_id=str(project_id)
             ).exists()
+        )
+
+
+# ======================================================
+# PROJECT REQUEST API TESTS
+# ======================================================
+
+class ProjectRequestAPITestCase(APITestCase):
+
+    def setUp(self):
+        self.password = "WorkSphere@2026Strong"
+
+        self.admin = User.objects.create_user(
+            username="requestadmin",
+            email="requestadmin@example.com",
+            password=self.password,
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+
+        self.manager = User.objects.create_user(
+            username="requestmanager",
+            email="requestmanager@example.com",
+            password=self.password,
+            role=User.Role.PROJECT_MANAGER,
+        )
+
+        self.client_company = Client.objects.create(
+            name="Request ABC Technologies",
+            contact_person="Ram Sharma",
+            email="requestabc@example.com",
+            phone="9800000000",
+            address="Kathmandu, Nepal",
+        )
+
+        self.client_user = User.objects.create_user(
+            username="requestclient",
+            email="requestclient@example.com",
+            password=self.password,
+            role=User.Role.CLIENT,
+            client=self.client_company,
+        )
+
+        self.other_company = Client.objects.create(
+            name="Request XYZ Technologies",
+            contact_person="Hari Sharma",
+            email="requestxyz@example.com",
+            phone="9811111111",
+            address="Pokhara, Nepal",
+        )
+
+        self.other_client_user = User.objects.create_user(
+            username="requestotherclient",
+            email="requestotherclient@example.com",
+            password=self.password,
+            role=User.Role.CLIENT,
+            client=self.other_company,
+        )
+
+        self.unassigned_client = User.objects.create_user(
+            username="unassignedclient",
+            email="unassigned@example.com",
+            password=self.password,
+            role=User.Role.CLIENT,
+        )
+
+        self.list_url = reverse('project-requests-list')
+
+    def project_request_data(self, **overrides):
+        data = {
+            "name": "E-commerce Website",
+            "description": "Build an online shopping website.",
+            "project_type": "WEB",
+            "requirements": "Payment gateway and user authentication.",
+            "expected_start_date": str(date.today()),
+            "expected_deadline": str(date.today() + timedelta(days=60)),
+        }
+
+        data.update(overrides)
+        return data
+
+    def create_project_request(self, user=None):
+        self.client.force_authenticate(
+            user=user or self.client_user
+        )
+
+        response = self.client.post(
+            self.list_url,
+            self.project_request_data(),
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+            response.data
+        )
+
+        return ProjectRequest.objects.get(id=response.data['id'])
+
+    # --------------------------------------------------
+    # CREATE TESTS
+    # --------------------------------------------------
+
+    def test_client_can_submit_project_request(self):
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            self.list_url,
+            self.project_request_data(),
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+            response.data
+        )
+
+        project_request = ProjectRequest.objects.get(
+            id=response.data['id']
+        )
+
+        self.assertEqual(
+            project_request.client,
+            self.client_company
+        )
+
+        self.assertEqual(
+            project_request.requested_by,
+            self.client_user
+        )
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.PENDING
+        )
+
+    def test_unassigned_client_cannot_submit_project_request(self):
+        self.client.force_authenticate(
+            user=self.unassigned_client
+        )
+
+        response = self.client.post(
+            self.list_url,
+            self.project_request_data(),
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.assertEqual(
+            ProjectRequest.objects.count(),
+            0
+        )
+
+    def test_inactive_company_client_cannot_submit_request(self):
+        self.client_company.is_active = False
+        self.client_company.save()
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            self.list_url,
+            self.project_request_data(),
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    # --------------------------------------------------
+    # READ AND DATA ISOLATION TESTS
+    # --------------------------------------------------
+
+    def test_client_can_view_own_project_requests(self):
+        self.create_project_request()
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data['count'], 1)
+
+    def test_client_cannot_view_other_users_project_requests(self):
+        project_request = self.create_project_request()
+
+        self.client.force_authenticate(
+            user=self.other_client_user
+        )
+
+        response = self.client.get(
+            self.list_url
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data['count'], 0)
+
+        detail_url = reverse(
+            'project-requests-detail',
+            kwargs={'pk': project_request.id}
+        )
+
+        detail_response = self.client.get(detail_url)
+
+        self.assertEqual(
+            detail_response.status_code,
+            status.HTTP_404_NOT_FOUND
+        )
+
+    def test_admin_can_view_all_project_requests(self):
+        self.create_project_request()
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(response.data['count'], 1)
+
+    # --------------------------------------------------
+    # ADMIN REVIEW TESTS
+    # --------------------------------------------------
+
+    def test_admin_can_approve_project_request(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.APPROVED,
+                "admin_feedback": "Your project request is approved.",
+                "project_manager": self.manager.id,
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+
+        project_request.refresh_from_db()
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.APPROVED
+        )
+
+        self.assertIsNotNone(project_request.project)
+
+        self.assertEqual(
+            project_request.project.client,
+            self.client_company
+        )
+
+        self.assertEqual(
+            project_request.project.client_user,
+            self.client_user
+        )
+
+        self.assertEqual(
+            project_request.project.project_manager,
+            self.manager
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.client_user,
+                title="Project Request Approved"
+            ).exists()
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.manager,
+                title="New Project Assigned"
+            ).exists()
+        )
+
+    def test_admin_cannot_approve_without_project_manager(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.APPROVED,
+                "admin_feedback": "Approved.",
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        project_request.refresh_from_db()
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.PENDING
+        )
+
+        self.assertIsNone(project_request.project)
+
+    def test_admin_cannot_assign_invalid_project_manager(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.APPROVED,
+                "project_manager": 99999,
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        project_request.refresh_from_db()
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.PENDING
+        )
+
+    def test_admin_can_reject_project_request(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.REJECTED,
+                "admin_feedback": "The proposed requirements need revision.",
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+
+        project_request.refresh_from_db()
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.REJECTED
+        )
+
+        self.assertIsNone(project_request.project)
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.client_user,
+                title="Project Request Rejected"
+            ).exists()
+        )
+
+        self.assertEqual(Project.objects.count(), 0)
+
+    def test_admin_can_request_more_information(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.NEEDS_INFORMATION,
+                "admin_feedback": "Please provide more details.",
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+
+        project_request.refresh_from_db()
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.NEEDS_INFORMATION
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.client_user,
+                title="More Information Required"
+            ).exists()
+        )
+
+    def test_admin_cannot_reject_without_feedback(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.REJECTED,
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_admin_cannot_review_without_status(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "admin_feedback": "Some feedback."
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        project_request.refresh_from_db()
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.PENDING
+        )
+
+        self.assertIsNone(project_request.project)
+
+    def test_reviewed_request_cannot_be_reviewed_again(self):
+        project_request = self.create_project_request()
+
+        project_request.status = ProjectRequest.Status.REJECTED
+        project_request.save()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.APPROVED,
+                "project_manager": self.manager.id,
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    # --------------------------------------------------
+    # CLIENT RESUBMIT TESTS
+    # --------------------------------------------------
+
+    def test_client_can_resubmit_additional_information(self):
+        project_request = self.create_project_request()
+
+        project_request.status = ProjectRequest.Status.NEEDS_INFORMATION
+        project_request.admin_feedback = "Please provide more details."
+        project_request.reviewed_by = self.admin
+        project_request.save()
+
+        resubmit_url = reverse(
+            'project-requests-resubmit',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            resubmit_url,
+            {
+                "additional_information": "We need customer login and payment integration."
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+
+        project_request.refresh_from_db()
+
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.PENDING
+        )
+
+        self.assertEqual(
+            project_request.admin_feedback,
+            ""
+        )
+
+        self.assertIsNone(project_request.reviewed_by)
+
+        self.assertIn(
+            "We need customer login and payment integration.",
+            project_request.requirements
+        )
+
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.admin,
+                title="Project Request Updated"
+            ).exists()
+        )
+
+    def test_client_cannot_resubmit_without_additional_information(self):
+        project_request = self.create_project_request()
+
+        project_request.status = ProjectRequest.Status.NEEDS_INFORMATION
+        project_request.save()
+
+        resubmit_url = reverse(
+            'project-requests-resubmit',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            resubmit_url,
+            {},
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_client_cannot_resubmit_request_in_wrong_status(self):
+        project_request = self.create_project_request()
+
+        resubmit_url = reverse(
+            'project-requests-resubmit',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            resubmit_url,
+            {
+                "additional_information": "Some additional details."
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+    def test_client_cannot_resubmit_another_users_request(self):
+        project_request = self.create_project_request()
+
+        project_request.status = ProjectRequest.Status.NEEDS_INFORMATION
+        project_request.save()
+
+        resubmit_url = reverse(
+            'project-requests-resubmit',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(
+            user=self.other_client_user
+        )
+
+        response = self.client.post(
+            resubmit_url,
+            {
+                "additional_information": "Trying to access another request."
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND
         )

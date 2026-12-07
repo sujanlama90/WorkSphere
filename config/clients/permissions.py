@@ -1,6 +1,5 @@
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
-
 class IsAdminOrProjectManager(BasePermission):
 
     def has_permission(self, request, view):

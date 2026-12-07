@@ -1,4 +1,6 @@
+
 from django.db import models
+
 from projects.models import Project
 from accounts.models import User
 
@@ -55,7 +57,6 @@ class Task(models.Model):
 
     due_date = models.DateField()
 
-    # Tracks whether reminder was sent for the current due date
     due_reminder_sent_for = models.DateField(
         null=True,
         blank=True
@@ -64,6 +65,22 @@ class Task(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=['project', 'status'],
+                name='task_project_status_idx'
+            ),
+            models.Index(
+                fields=['assigned_to', 'status'],
+                name='task_assigned_status_idx'
+            ),
+            models.Index(
+                fields=['due_date', 'status'],
+                name='task_due_status_idx'
+            ),
+        ]
 
     def __str__(self):
         return self.title

@@ -15,11 +15,15 @@ class AuditLogListView(generics.ListAPIView):
 
         user = self.request.user
 
-        # Only Admin can view all audit logs
+        queryset = AuditLog.objects.select_related(
+            'user'
+        )
+
+        # Admin can view all audit logs
         if user.role == 'ADMIN':
-            return AuditLog.objects.all()
+            return queryset
 
         # Other users can view only their own activities
-        return AuditLog.objects.filter(
+        return queryset.filter(
             user=user
         )

@@ -1,4 +1,8 @@
+from decimal import Decimal
+
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
+
 from clients.models import Client
 from accounts.models import User
 
@@ -67,6 +71,27 @@ class Project(models.Model):
 
     start_date = models.DateField()
     deadline = models.DateField()
+
+    # Project Payment Details
+
+    total_amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal('0.00'),
+        validators=[
+            MinValueValidator(Decimal('0.00'))
+        ]
+    )
+
+    advance_percentage = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal('30.00'),
+        validators=[
+            MinValueValidator(Decimal('0.00')),
+            MaxValueValidator(Decimal('100.00'))
+        ]
+    )
 
     status = models.CharField(
         max_length=20,

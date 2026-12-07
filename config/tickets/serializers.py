@@ -1,14 +1,17 @@
+from datetime import timedelta
+
+from django.utils import timezone
 
 from rest_framework import serializers
+
+from accounts.models import User
+
 from .models import (
     Ticket,
     TicketComment,
     TicketAttachment,
-    TicketPrioritySetting
+    TicketPrioritySetting,
 )
-from datetime import timedelta
-from django.utils import timezone
-from accounts.models import User
 
 
 class TicketSerializer(serializers.ModelSerializer):
@@ -17,18 +20,19 @@ class TicketSerializer(serializers.ModelSerializer):
         queryset=User.objects.filter(
             role__in=[
                 User.Role.EMPLOYEE,
-                User.Role.PROJECT_MANAGER
+                User.Role.PROJECT_MANAGER,
             ],
-            is_active=True
+            is_active=True,
         ),
         required=False,
-        allow_null=True
+        allow_null=True,
     )
 
     created_by = serializers.StringRelatedField(read_only=True)
 
     class Meta:
         model = Ticket
+
         fields = [
             'id',
             'project',
@@ -54,10 +58,17 @@ class TicketSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
 
         request = self.context.get('request')
+
+        if not request or not request.user.is_authenticated:
+            raise serializers.ValidationError(
+                'Authentication is required.'
+            )
+
         user = request.user
 
-        # Existing ticket ko project change garna namilne
+        # Existing ticket project cannot be changed.
         if self.instance and 'project' in attrs:
+
             if attrs['project'] != self.instance.project:
                 raise serializers.ValidationError({
                     'project': (
@@ -68,12 +79,12 @@ class TicketSerializer(serializers.ModelSerializer):
 
         project = attrs.get(
             'project',
-            self.instance.project if self.instance else None
+            self.instance.project if self.instance else None,
         )
 
         assigned_to = attrs.get(
             'assigned_to',
-            self.instance.assigned_to if self.instance else None
+            self.instance.assigned_to if self.instance else None,
         )
 
         if project is None:
@@ -81,11 +92,12 @@ class TicketSerializer(serializers.ModelSerializer):
                 'project': 'Project is required.'
             })
 
-        # New ticket only for IN_PROGRESS or COMPLETED projects
+        # New tickets are allowed only for active project statuses.
         if self.instance is None:
+
             allowed_statuses = [
                 'IN_PROGRESS',
-                'COMPLETED'
+                'COMPLETED',
             ]
 
             if project.status not in allowed_statuses:
@@ -96,7 +108,7 @@ class TicketSerializer(serializers.ModelSerializer):
                     )
                 })
 
-        # Client can create tickets only for their own project
+        # Client can create tickets only for own projects.
         if user.role == User.Role.CLIENT:
 
             if project.client_user != user:
@@ -107,7 +119,8 @@ class TicketSerializer(serializers.ModelSerializer):
                     )
                 })
 
-            if 'assigned_to' in attrs and assigned_to is not None:
+            # Client cannot assign tickets.
+            if assigned_to is not None:
                 raise serializers.ValidationError({
                     'assigned_to': (
                         'Only Admin or Project Manager '
@@ -115,7 +128,21 @@ class TicketSerializer(serializers.ModelSerializer):
                     )
                 })
 
-        # Project Manager can manage own projects only
+            # Client-created tickets must always start as OPEN.
+            if self.instance is None:
+                attrs['status'] = Ticket.Status.OPEN
+
+            elif 'status' in attrs:
+                raise serializers.ValidationError({
+                    'status': (
+                        'Clients cannot change ticket status.'
+                    )
+                })
+
+            if 'assigned_to' in attrs and attrs['assigned_to'] is None:
+                attrs.pop('assigned_to')
+
+        # Project Manager can manage own project tickets only.
         if user.role == User.Role.PROJECT_MANAGER:
 
             if project.project_manager != user:
@@ -126,10 +153,14 @@ class TicketSerializer(serializers.ModelSerializer):
                     )
                 })
 
-        # Employee can only start tickets that are OPEN
+        # Employee can only start OPEN tickets.
         if user.role == User.Role.EMPLOYEE and 'status' in attrs:
 
-            # Ticket must currently be OPEN
+            if not self.instance:
+                raise serializers.ValidationError({
+                    'status': 'Employees cannot create tickets.'
+                })
+
             if self.instance.status != Ticket.Status.OPEN:
                 raise serializers.ValidationError({
                     'status': (
@@ -138,7 +169,6 @@ class TicketSerializer(serializers.ModelSerializer):
                     )
                 })
 
-            # Employee can only change status to IN_PROGRESS
             if attrs['status'] != Ticket.Status.IN_PROGRESS:
                 raise serializers.ValidationError({
                     'status': (
@@ -147,7 +177,7 @@ class TicketSerializer(serializers.ModelSerializer):
                     )
                 })
 
-        # Assigned user must belong to the selected project
+        # Validate assigned user against project membership.
         if assigned_to:
 
             if assigned_to.role == User.Role.EMPLOYEE:
@@ -178,12 +208,20 @@ class TicketSerializer(serializers.ModelSerializer):
 
         priority = validated_data.get(
             'priority',
-            Ticket.Priority.MEDIUM
+            Ticket.Priority.MEDIUM,
         )
 
-        priority_setting = TicketPrioritySetting.objects.get(
+        priority_setting = TicketPrioritySetting.objects.filter(
             priority=priority
-        )
+        ).first()
+
+        if priority_setting is None:
+            raise serializers.ValidationError({
+                'priority': (
+                    'Deadline setting for this priority '
+                    'is not configured. Please contact Admin.'
+                )
+            })
 
         deadline = timezone.now() + timedelta(
             hours=priority_setting.deadline_hours
@@ -200,6 +238,7 @@ class TicketCommentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TicketComment
+
         fields = [
             'id',
             'ticket',
@@ -217,46 +256,63 @@ class TicketCommentSerializer(serializers.ModelSerializer):
         ]
 
     def validate_message(self, value):
-        if not value.strip():
+
+        value = value.strip()
+
+        if not value:
             raise serializers.ValidationError(
-                "Comment cannot be empty."
+                'Comment cannot be empty.'
             )
+
         return value
 
     def validate(self, attrs):
 
         request = self.context.get('request')
+
+        if not request or not request.user.is_authenticated:
+            raise serializers.ValidationError(
+                'Authentication is required.'
+            )
+
         user = request.user
 
         ticket = attrs.get(
             'ticket',
-            self.instance.ticket if self.instance else None
+            self.instance.ticket if self.instance else None,
         )
 
-        # Existing comment ticket cannot be changed
-        if self.instance and 'ticket' in attrs:
-            if attrs['ticket'] != self.instance.ticket:
-                raise serializers.ValidationError({
-                    'ticket': (
-                        'You cannot change the ticket '
-                        'of an existing comment.'
-                    )
-                })
+        if ticket is None:
+            raise serializers.ValidationError({
+                'ticket': 'Ticket is required.'
+            })
 
-        # Admin can comment on all tickets
+        # Existing comment ticket cannot be changed.
+        if self.instance and ticket != self.instance.ticket:
+            raise serializers.ValidationError({
+                'ticket': (
+                    'You cannot change the ticket '
+                    'of an existing comment.'
+                )
+            })
+
+        # Admin can comment on all tickets.
         if user.role == User.Role.ADMIN:
             return attrs
 
-        # Project Manager can comment on own project tickets
+        # Project Manager can comment on own project tickets.
         if user.role == User.Role.PROJECT_MANAGER:
+
             allowed = ticket.project.project_manager == user
 
-        # Employee can comment on assigned tickets
+        # Employee can comment on assigned tickets.
         elif user.role == User.Role.EMPLOYEE:
+
             allowed = ticket.assigned_to == user
 
-        # Client can comment on own project tickets
+        # Client can comment on own project tickets.
         elif user.role == User.Role.CLIENT:
+
             allowed = ticket.project.client_user == user
 
         else:
@@ -279,6 +335,7 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = TicketAttachment
+
         fields = [
             'id',
             'ticket',
@@ -296,14 +353,25 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
 
         request = self.context.get('request')
+
+        if not request or not request.user.is_authenticated:
+            raise serializers.ValidationError(
+                'Authentication is required.'
+            )
+
         user = request.user
 
         ticket = attrs.get(
             'ticket',
-            self.instance.ticket if self.instance else None
+            self.instance.ticket if self.instance else None,
         )
 
-        # Existing attachment ko Ticket change garna namilne
+        if ticket is None:
+            raise serializers.ValidationError({
+                'ticket': 'Ticket is required.'
+            })
+
+        # Existing attachment ticket cannot be changed.
         if self.instance and ticket != self.instance.ticket:
             raise serializers.ValidationError({
                 'ticket': (
@@ -316,12 +384,15 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
             return attrs
 
         if user.role == User.Role.PROJECT_MANAGER:
+
             allowed = ticket.project.project_manager == user
 
         elif user.role == User.Role.EMPLOYEE:
+
             allowed = ticket.assigned_to == user
 
         elif user.role == User.Role.CLIENT:
+
             allowed = ticket.project.client_user == user
 
         else:

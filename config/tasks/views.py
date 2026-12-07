@@ -1,7 +1,10 @@
+
 from django.db import transaction
 
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.filters import SearchFilter, OrderingFilter
+from rest_framework.exceptions import ValidationError
+
 from django_filters.rest_framework import DjangoFilterBackend
 
 from .models import Task, Comment, TaskAttachment, TaskActivity
@@ -24,8 +27,59 @@ from accounts.models import User
 from audit_logs.utils import create_audit_log
 from core.email_service import send_work_sphere_email
 
+from payments.models import Payment
 
-def create_notifications(recipients, actor, title, message, notification_type):
+
+# --------------------------------------------------
+# PAYMENT VERIFICATION HELPER
+# --------------------------------------------------
+
+def has_verified_project_payment(project):
+    """
+    Check whether the project has a verified Advance
+    or Full Payment.
+
+    PENDING and FAILED payments are not accepted.
+    """
+
+    return Payment.objects.filter(
+        project=project,
+        status=Payment.PaymentStatus.PAID,
+        payment_type__in=[
+            Payment.PaymentType.ADVANCE,
+            Payment.PaymentType.FULL,
+        ]
+    ).exists()
+
+
+def validate_project_payment(project):
+    """
+    Prevent task creation or employee assignment
+    until a verified Advance or Full Payment exists.
+    """
+
+    if not has_verified_project_payment(project):
+
+        raise ValidationError({
+            "payment": (
+                "Task creation and employee assignment are not allowed. "
+                "The client must complete and verify Advance "
+                "or Full Payment first."
+            )
+        })
+
+
+# --------------------------------------------------
+# NOTIFICATION HELPER
+# --------------------------------------------------
+
+def create_notifications(
+    recipients,
+    actor,
+    title,
+    message,
+    notification_type
+):
     """
     Create notifications for active users.
     Avoid duplicate notifications and exclude the actor.
@@ -38,6 +92,7 @@ def create_notifications(recipients, actor, title, message, notification_type):
     }
 
     for recipient in unique_recipients.values():
+
         Notification.objects.create(
             recipient=recipient,
             actor=actor,
@@ -46,6 +101,10 @@ def create_notifications(recipients, actor, title, message, notification_type):
             notification_type=notification_type
         )
 
+
+# --------------------------------------------------
+# TASK PARTICIPANTS
+# --------------------------------------------------
 
 def get_task_participants(task):
     """
@@ -69,6 +128,10 @@ def get_task_participants(task):
     return recipients
 
 
+# --------------------------------------------------
+# TASK ASSIGNED EMAIL
+# --------------------------------------------------
+
 def send_task_assigned_email(task, employee):
     """
     Send email when a task is assigned to an employee.
@@ -91,6 +154,10 @@ def send_task_assigned_email(task, employee):
         action_text="View Task",
     )
 
+
+# ==================================================
+# TASK VIEWSET
+# ==================================================
 
 class TaskViewSet(ModelViewSet):
 
@@ -127,6 +194,10 @@ class TaskViewSet(ModelViewSet):
 
     ordering = ['-created_at']
 
+    # --------------------------------------------------
+    # QUERYSET
+    # --------------------------------------------------
+
     def get_queryset(self):
 
         user = self.request.user
@@ -160,13 +231,28 @@ class TaskViewSet(ModelViewSet):
 
         return queryset.none()
 
+    # --------------------------------------------------
+    # CREATE TASK
+    # --------------------------------------------------
+
     def perform_create(self, serializer):
+
+        # Get the project selected for this task.
+        project = serializer.validated_data.get('project')
+
+        if not project:
+            raise ValidationError({
+                "project": "A project is required."
+            })
+
+        # Verify payment before creating the task.
+        validate_project_payment(project)
 
         task = serializer.save(
             created_by=self.request.user
         )
 
-        # Create Task Activity
+        # Create Task Activity.
         TaskActivity.objects.create(
             task=task,
             user=self.request.user,
@@ -174,7 +260,7 @@ class TaskViewSet(ModelViewSet):
             description=f'Task "{task.title}" was created.'
         )
 
-        # Notify and email assigned Employee
+        # Notify and email assigned Employee.
         if task.assigned_to:
 
             Notification.objects.create(
@@ -188,7 +274,6 @@ class TaskViewSet(ModelViewSet):
                 notification_type=Notification.NotificationType.TASK
             )
 
-            # Send email after database transaction commits
             transaction.on_commit(
                 lambda: send_task_assigned_email(
                     task,
@@ -196,13 +281,17 @@ class TaskViewSet(ModelViewSet):
                 )
             )
 
-        # Create Audit Log
+        # Create Audit Log.
         create_audit_log(
             request=self.request,
             action='CREATE',
             instance=task,
             description=f"Created task '{task.title}'."
         )
+
+    # --------------------------------------------------
+    # UPDATE TASK
+    # --------------------------------------------------
 
     def perform_update(self, serializer):
 
@@ -215,6 +304,21 @@ class TaskViewSet(ModelViewSet):
             'due_date': task.due_date,
         }
 
+        # Check whether Employee assignment is changing.
+        new_assigned_to = serializer.validated_data.get(
+            'assigned_to',
+            task.assigned_to
+        )
+
+        assignment_changed = (
+            new_assigned_to != task.assigned_to
+        )
+
+        # Verify payment before assigning an Employee.
+        if assignment_changed and new_assigned_to is not None:
+
+            validate_project_payment(task.project)
+
         task = serializer.save()
 
         new_values = {
@@ -224,7 +328,16 @@ class TaskViewSet(ModelViewSet):
             'due_date': task.due_date,
         }
 
-        # Create Task Activity History
+        # Reset due reminder when due date changes.
+        if old_values['due_date'] != new_values['due_date']:
+
+            task.due_reminder_sent_for = None
+
+            task.save(
+                update_fields=['due_reminder_sent_for']
+            )
+
+        # Create Task Activity History.
         for field in old_values:
 
             if old_values[field] != new_values[field]:
@@ -240,7 +353,7 @@ class TaskViewSet(ModelViewSet):
                     )
                 )
 
-        # Notify and email newly assigned Employee
+        # Notify and email newly assigned Employee.
         old_assigned_to = old_values['assigned_to']
         new_assigned_to = new_values['assigned_to']
 
@@ -268,7 +381,7 @@ class TaskViewSet(ModelViewSet):
                 )
             )
 
-        # Notify when Task Status changes
+        # Notify when Task Status changes.
         if old_values['status'] != new_values['status']:
 
             recipients = get_task_participants(task)
@@ -284,7 +397,7 @@ class TaskViewSet(ModelViewSet):
                 notification_type=Notification.NotificationType.TASK
             )
 
-        # Create Audit Log
+        # Create Audit Log.
         create_audit_log(
             request=self.request,
             action='UPDATE',
@@ -292,9 +405,12 @@ class TaskViewSet(ModelViewSet):
             description=f"Updated task '{task.title}'."
         )
 
+    # --------------------------------------------------
+    # DELETE TASK
+    # --------------------------------------------------
+
     def perform_destroy(self, instance):
 
-        # Create Audit Log before deleting Task
         create_audit_log(
             request=self.request,
             action='DELETE',
@@ -304,6 +420,10 @@ class TaskViewSet(ModelViewSet):
 
         super().perform_destroy(instance)
 
+
+# ==================================================
+# COMMENT VIEWSET
+# ==================================================
 
 class CommentViewSet(ModelViewSet):
 
@@ -389,7 +509,6 @@ class CommentViewSet(ModelViewSet):
             notification_type=Notification.NotificationType.COMMENT
         )
 
-        # Create Audit Log
         create_audit_log(
             request=self.request,
             action='CREATE',
@@ -423,6 +542,10 @@ class CommentViewSet(ModelViewSet):
 
         super().perform_destroy(instance)
 
+
+# ==================================================
+# TASK ATTACHMENT VIEWSET
+# ==================================================
 
 class TaskAttachmentViewSet(ModelViewSet):
 
@@ -479,11 +602,7 @@ class TaskAttachmentViewSet(ModelViewSet):
                 task__assigned_to=user
             )
 
-        if user.role == User.Role.CLIENT:
-            return queryset.filter(
-                task__project__client_user=user
-            )
-
+        # Client cannot access Task Attachments.
         return queryset.none()
 
     def perform_create(self, serializer):
@@ -507,13 +626,26 @@ class TaskAttachmentViewSet(ModelViewSet):
             notification_type=Notification.NotificationType.TASK
         )
 
-        # Create Audit Log
         create_audit_log(
             request=self.request,
             action='CREATE',
             instance=attachment,
             description=(
                 f"Uploaded attachment to task '{task.title}'."
+            )
+        )
+
+    def perform_update(self, serializer):
+
+        attachment = serializer.save()
+
+        create_audit_log(
+            request=self.request,
+            action='UPDATE',
+            instance=attachment,
+            description=(
+                f"Updated attachment on task "
+                f"'{attachment.task.title}'."
             )
         )
 
@@ -531,11 +663,16 @@ class TaskAttachmentViewSet(ModelViewSet):
         super().perform_destroy(instance)
 
 
+# ==================================================
+# TASK ACTIVITY VIEWSET
+# ==================================================
+
 class TaskActivityViewSet(ModelViewSet):
 
     serializer_class = TaskActivitySerializer
     permission_classes = [TaskActivityPermission]
 
+    # Activity is read-only.
     http_method_names = ['get', 'head', 'options']
 
     filter_backends = [

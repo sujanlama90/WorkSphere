@@ -89,3 +89,12 @@ class ClientJoinRequestSerializer(serializers.ModelSerializer):
             )
 
         return value
+
+class ClientListSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Client
+        fields = [
+            'id',
+            'name',
+        ]

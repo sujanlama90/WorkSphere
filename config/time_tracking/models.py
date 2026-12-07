@@ -1,6 +1,9 @@
+
 from django.db import models
 from django.conf import settings
+
 from tasks.models import Task
+
 
 class TimeEntry(models.Model):
 
@@ -35,12 +38,26 @@ class TimeEntry(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+
+        ordering = ['-start_time']
+
         constraints = [
             models.UniqueConstraint(
                 fields=['user'],
                 condition=models.Q(end_time__isnull=True),
                 name='unique_running_timer_per_user'
             )
+        ]
+
+        indexes = [
+            models.Index(
+                fields=['user', '-start_time'],
+                name='timeentry_user_start_idx'
+            ),
+            models.Index(
+                fields=['task', '-start_time'],
+                name='timeentry_task_start_idx'
+            ),
         ]
 
     def __str__(self):

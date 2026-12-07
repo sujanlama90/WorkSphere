@@ -74,7 +74,28 @@ class TaskPermission(BasePermission):
 class CommentPermission(BasePermission):
 
     def has_permission(self, request, view):
-        return request.user.is_authenticated
+
+        if not request.user.is_authenticated:
+            return False
+
+        if request.user.role == 'ADMIN':
+            return True
+
+        if request.user.role in [
+            'PROJECT_MANAGER',
+            'EMPLOYEE',
+            'CLIENT',
+        ]:
+            return view.action in [
+                'list',
+                'retrieve',
+                'create',
+                'update',
+                'partial_update',
+                'destroy',
+            ]
+
+        return False
 
     def has_object_permission(self, request, view, obj):
 
@@ -107,7 +128,19 @@ class CommentPermission(BasePermission):
 class TaskAttachmentPermission(BasePermission):
 
     def has_permission(self, request, view):
-        return request.user.is_authenticated
+
+        if not request.user.is_authenticated:
+            return False
+
+        # Client cannot access Task Attachments.
+        if request.user.role == 'CLIENT':
+            return False
+
+        return request.user.role in [
+            'ADMIN',
+            'PROJECT_MANAGER',
+            'EMPLOYEE',
+        ]
 
     def has_object_permission(self, request, view, obj):
 
@@ -121,9 +154,6 @@ class TaskAttachmentPermission(BasePermission):
 
         elif user.role == 'EMPLOYEE':
             allowed = obj.task.assigned_to == user
-
-        elif user.role == 'CLIENT':
-            allowed = obj.task.project.client_user == user
 
         else:
             return False
@@ -140,8 +170,6 @@ class TaskAttachmentPermission(BasePermission):
 class TaskActivityPermission(BasePermission):
 
     def has_permission(self, request, view):
-        # Allow authenticated users to reach the view.
-        # Unsupported methods are handled by http_method_names.
         return request.user.is_authenticated
 
     def has_object_permission(self, request, view, obj):

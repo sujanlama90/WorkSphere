@@ -1,15 +1,17 @@
+
 from django.db import models
 from django.conf import settings
 
 
 class AuditLog(models.Model):
-
+    
     class ActionType(models.TextChoices):
         CREATE = 'CREATE', 'Create'
         UPDATE = 'UPDATE', 'Update'
         DELETE = 'DELETE', 'Delete'
         LOGIN = 'LOGIN', 'Login'
         LOGOUT = 'LOGOUT', 'Logout'
+        EXPORT = 'EXPORT', 'Export'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -30,8 +32,8 @@ class AuditLog(models.Model):
 
     object_id = models.CharField(
         max_length=100,
-        blank=True,
-        null=True
+        null=True,
+        blank=True
     )
 
     description = models.TextField()
@@ -48,5 +50,24 @@ class AuditLog(models.Model):
     class Meta:
         ordering = ['-created_at']
 
+        indexes = [
+            models.Index(
+                fields=['user', '-created_at'],
+                name='audit_user_created_idx'
+            ),
+            models.Index(
+                fields=['action', '-created_at'],
+                name='audit_action_created_idx'
+            ),
+            models.Index(
+                fields=['model_name', '-created_at'],
+                name='audit_model_created_idx'
+            ),
+        ]
+
     def __str__(self):
-        return f"{self.user} - {self.action} - {self.model_name}"
+        return (
+            f"{self.user} - "
+            f"{self.action} - "
+            f"{self.model_name}"
+        )
