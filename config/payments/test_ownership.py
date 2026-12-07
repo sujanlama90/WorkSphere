@@ -1,6 +1,5 @@
 from datetime import date, timedelta
 from decimal import Decimal
-from unittest.mock import patch
 
 from django.urls import reverse
 
