@@ -177,3 +177,33 @@ class ProjectRequest(models.Model):
 
     def __str__(self):
         return f"{self.name} - {self.client.name}"
+
+class ProjectDeliverable(models.Model):
+
+    project = models.ForeignKey(
+        Project,
+        on_delete=models.PROTECT,
+        related_name='deliverables'
+    )
+
+    title = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+
+    file = models.FileField(
+        upload_to='project_deliverables/'
+    )
+
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name='uploaded_project_deliverables'
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.title} - {self.project.name}"

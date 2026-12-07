@@ -103,10 +103,9 @@ class InitiateEsewaPaymentView(APIView):
 
         project = get_object_or_404(Project, id=project_id)
 
-        if (
-            not request.user.client_id
-            or project.client_id != request.user.client_id
-        ):
+        # A company may have multiple client users. Only the client
+        # user assigned to this project can initiate its payment.
+        if project.client_user_id != request.user.id:
             return Response(
                 {"error": "You cannot pay for this project."},
                 status=status.HTTP_403_FORBIDDEN

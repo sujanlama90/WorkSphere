@@ -36,6 +36,8 @@ schema_view = get_schema_view(
         - Support Ticket Management
         - Notifications
         - Dashboard and Reports
+        - eSewa Payments and Payment History
+        - Payment-Gated Project Deliverables
         """,
         contact=openapi.Contact(email="admin@worksphere.com"),
         securityDefinitions={
