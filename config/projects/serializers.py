@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from .models import Project, ProjectRequest
@@ -315,17 +317,44 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
 # ADMIN PROJECT REQUEST REVIEW SERIALIZER
 # ======================================================
 
-class ProjectRequestReviewSerializer(serializers.ModelSerializer):
+class ProjectRequestReviewSerializer(serializers.Serializer):
 
-    class Meta:
-        model = ProjectRequest
+    status = serializers.ChoiceField(
+        choices=ProjectRequest.Status.choices
+    )
 
-        fields = [
-            'status',
-            'admin_feedback',
-        ]
+    admin_feedback = serializers.CharField(
+        required=False,
+        allow_blank=True
+    )
 
-    def validate_status(self, value):
+    project_manager = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(
+            role=User.Role.PROJECT_MANAGER,
+            is_active=True
+        ),
+        required=False
+    )
+
+    total_amount = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False
+    )
+
+    advance_percentage = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        max_value=Decimal("99.99"),
+        required=False
+    )
+
+    def validate(self, attrs):
+
+        review_status = attrs.get("status")
+        feedback = attrs.get("admin_feedback", "").strip()
 
         allowed_statuses = [
             ProjectRequest.Status.APPROVED,
@@ -333,25 +362,36 @@ class ProjectRequestReviewSerializer(serializers.ModelSerializer):
             ProjectRequest.Status.NEEDS_INFORMATION,
         ]
 
-        if value not in allowed_statuses:
-            raise serializers.ValidationError(
-                "Invalid review status."
-            )
-
-        return value
-
-    def validate(self, attrs):
-
-        review_status = attrs.get('status')
-        feedback = attrs.get('admin_feedback', '').strip()
+        if review_status not in allowed_statuses:
+            raise serializers.ValidationError({
+                "status": "Invalid review status."
+            })
 
         if review_status in [
             ProjectRequest.Status.REJECTED,
             ProjectRequest.Status.NEEDS_INFORMATION,
         ] and not feedback:
             raise serializers.ValidationError({
-                'admin_feedback':
-                    'Feedback is required for rejection or more information.'
+                "admin_feedback":
+                    "Feedback is required for rejection or more information."
             })
+
+        if review_status == ProjectRequest.Status.APPROVED:
+            required_fields = [
+                "project_manager",
+                "total_amount",
+                "advance_percentage",
+            ]
+
+            missing_fields = [
+                field for field in required_fields
+                if field not in attrs
+            ]
+
+            if missing_fields:
+                raise serializers.ValidationError({
+                    field: "This field is required when approving a project."
+                    for field in missing_fields
+                })
 
         return attrs

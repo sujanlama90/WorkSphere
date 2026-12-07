@@ -888,6 +888,8 @@ class ProjectRequestAPITestCase(APITestCase):
                 "status": ProjectRequest.Status.APPROVED,
                 "admin_feedback": "Your project request is approved.",
                 "project_manager": self.manager.id,
+                "total_amount": "100000.00",
+                "advance_percentage": "40.00",
             },
             format='json'
         )
@@ -922,6 +924,16 @@ class ProjectRequestAPITestCase(APITestCase):
             self.manager
         )
 
+        self.assertEqual(
+            project_request.project.total_amount,
+            Decimal("100000.00")
+        )
+
+        self.assertEqual(
+            project_request.project.advance_percentage,
+            Decimal("40.00")
+        )
+
         self.assertTrue(
             Notification.objects.filter(
                 recipient=self.client_user,
@@ -951,6 +963,8 @@ class ProjectRequestAPITestCase(APITestCase):
             {
                 "status": ProjectRequest.Status.APPROVED,
                 "admin_feedback": "Approved.",
+                "total_amount": "100000.00",
+                "advance_percentage": "40.00",
             },
             format='json'
         )
@@ -984,6 +998,8 @@ class ProjectRequestAPITestCase(APITestCase):
             {
                 "status": ProjectRequest.Status.APPROVED,
                 "project_manager": 99999,
+                "total_amount": "100000.00",
+                "advance_percentage": "40.00",
             },
             format='json'
         )
@@ -999,6 +1015,98 @@ class ProjectRequestAPITestCase(APITestCase):
             project_request.status,
             ProjectRequest.Status.PENDING
         )
+
+    def test_admin_cannot_approve_without_project_pricing(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.APPROVED,
+                "project_manager": self.manager.id,
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        self.assertIn("total_amount", response.data)
+        self.assertIn("advance_percentage", response.data)
+
+        project_request.refresh_from_db()
+        self.assertEqual(
+            project_request.status,
+            ProjectRequest.Status.PENDING
+        )
+        self.assertIsNone(project_request.project)
+
+    def test_admin_cannot_approve_with_zero_project_amount(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.APPROVED,
+                "project_manager": self.manager.id,
+                "total_amount": "0.00",
+                "advance_percentage": "40.00",
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        project_request.refresh_from_db()
+        self.assertIsNone(project_request.project)
+
+    def test_admin_cannot_set_advance_percentage_to_100(self):
+        project_request = self.create_project_request()
+
+        review_url = reverse(
+            'project-requests-review',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            review_url,
+            {
+                "status": ProjectRequest.Status.APPROVED,
+                "project_manager": self.manager.id,
+                "total_amount": "100000.00",
+                "advance_percentage": "100.00",
+            },
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+
+        project_request.refresh_from_db()
+        self.assertIsNone(project_request.project)
 
     def test_admin_can_reject_project_request(self):
         project_request = self.create_project_request()
