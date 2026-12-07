@@ -23,7 +23,8 @@ def project_is_fully_paid(project):
     )
 
     return (
-        project.total_amount > 0
+        project.status == 'COMPLETED'
+        and project.total_amount > 0
         and paid_total >= project.total_amount
     )
 
@@ -98,6 +99,14 @@ class ProjectDeliverableSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
 
+    def validate_project(self, value):
+        if self.instance and value != self.instance.project:
+            raise serializers.ValidationError(
+                'You cannot move a deliverable to another project.'
+            )
+
+        return value
+
     def validate_title(self, value):
         value = value.strip()
 
@@ -136,6 +145,7 @@ class ProjectDeliverableViewSet(ModelViewSet):
             return queryset
 
         fully_paid = queryset.filter(
+            project__status='COMPLETED',
             project__total_amount__gt=0,
             paid_total__gte=F('project__total_amount')
         )
