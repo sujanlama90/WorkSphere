@@ -23,6 +23,7 @@ import api from '../api/axios'
 const navigation = [
   { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
   { label: 'Clients', path: '/workspace/clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { label: 'Company access', path: '/workspace/join-requests', icon: Users, roles: ['ADMIN', 'CLIENT'] },
   { label: 'Projects', path: '/workspace/projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
   { label: 'Project requests', path: '/workspace/requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
   { label: 'Tasks', path: '/workspace/tasks', icon: CheckCircle2, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },

@@ -28,6 +28,7 @@ import api from '../api/axios'
 
 const navigation = [
   { section: 'clients', label: 'Clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { section: 'join-requests', label: 'Company access', icon: Users, roles: ['ADMIN', 'CLIENT'] },
   { section: 'projects', label: 'Projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
   { section: 'requests', label: 'Project requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
   { section: 'tasks', label: 'Tasks', icon: CheckCircle2, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
@@ -40,6 +41,7 @@ const navigation = [
 
 const statusOptions = {
   projects: ['PLANNING', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'],
+  'join-requests': ['PENDING', 'APPROVED', 'REJECTED'],
   tasks: ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'],
   tickets: ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'],
   requests: ['PENDING', 'APPROVED', 'REJECTED', 'NEEDS_INFORMATION'],
@@ -49,6 +51,7 @@ const priorityOptions = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
 
 const sectionTitles = {
   clients: 'Client directory',
+  'join-requests': 'Company access requests',
   projects: 'Projects',
   requests: 'Project requests',
   tasks: 'Tasks',
@@ -110,6 +113,9 @@ function Workspace() {
   const [reviewManager, setReviewManager] = useState('')
   const [resubmitTarget, setResubmitTarget] = useState(null)
   const [resubmitText, setResubmitText] = useState('')
+  const [joinReviewTarget, setJoinReviewTarget] = useState(null)
+  const [joinReviewStatus, setJoinReviewStatus] = useState('')
+  const [joinReviewFeedback, setJoinReviewFeedback] = useState('')
 
   const visibleNavigation = useMemo(
     () => navigation.filter((item) => item.roles.includes(user?.role)),
@@ -123,6 +129,7 @@ function Workspace() {
     try {
       const endpoints = {
         clients: 'clients/clients/',
+        'join-requests': 'clients/join-requests/',
         projects: 'projects/',
         requests: 'projects/requests/',
         tasks: 'tasks/',
@@ -219,12 +226,13 @@ function Workspace() {
     const defaults = {
       clients: { name: '', contact_person: '', email: '', phone: '', address: '', description: '', is_active: true },
       projects: {
-        name: '', description: '', client: '', project_manager: user?.id || '',
+        name: '', description: '', project_type: 'OTHER', client: '', project_manager: user?.role === 'PROJECT_MANAGER' ? user.id : '',
         start_date: '', deadline: '', status: 'PLANNING', priority: 'MEDIUM',
       },
       tasks: { project: '', title: '', description: '', assigned_to: '', due_date: '', status: 'TODO', priority: 'MEDIUM' },
       tickets: { project: '', title: '', description: '', assigned_to: '', status: 'OPEN', priority: 'MEDIUM' },
-      requests: { name: '', description: '', requirements: '', expected_start_date: '', expected_deadline: '' },
+      requests: { name: '', description: '', requirements: '', project_type: 'OTHER', expected_start_date: '', expected_deadline: '' },
+      'join-requests': { client: '' },
     }
     setForm(item ? { ...item } : defaults[section] || {})
     setFormOpen(true)
@@ -238,12 +246,16 @@ function Workspace() {
     try {
       const endpoint = {
         clients: 'clients/clients/',
+        'join-requests': 'clients/join-requests/',
         projects: 'projects/',
         tasks: 'tasks/',
         tickets: 'tickets/tickets/',
         requests: 'projects/requests/',
       }[section]
       const payload = { ...form }
+      if (section === 'join-requests' && payload.client) {
+        payload.client = Number(payload.client)
+      }
       if (section === 'projects' && user?.role === 'PROJECT_MANAGER') {
         payload.project_manager = user.id
       }
@@ -263,7 +275,7 @@ function Workspace() {
         await api.post(endpoint, payload)
       }
       setFormOpen(false)
-      setNotice(editing ? 'Changes saved successfully.' : 'Created successfully.')
+      setNotice(section === 'join-requests' ? 'Company access request submitted.' : editing ? 'Changes saved successfully.' : 'Created successfully.')
       await loadSection()
     } catch (requestError) {
       setError(errorMessage(requestError))
@@ -406,6 +418,28 @@ function Workspace() {
     }
   }
 
+  const openJoinReview = (item, status) => {
+    setJoinReviewTarget(item)
+    setJoinReviewStatus(status)
+    setJoinReviewFeedback('')
+  }
+
+  const reviewJoinRequest = async (event) => {
+    event.preventDefault()
+    if (!joinReviewTarget) return
+    try {
+      await api.post(`clients/join-requests/${joinReviewTarget.id}/review/`, {
+        status: joinReviewStatus,
+        admin_feedback: joinReviewFeedback.trim(),
+      })
+      setJoinReviewTarget(null)
+      setNotice(`Company access request ${joinReviewStatus.toLowerCase()}.`)
+      await loadSection()
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
   const startTimer = async (event) => {
     event.preventDefault()
     try {
@@ -450,6 +484,7 @@ function Workspace() {
   const filteredData = useMemo(() => data.filter((item) => {
     const searchable = [
       item.name, item.title, item.description, item.client_name, item.username,
+      item.company_name, item.requested_by_name, item.project_type,
       item.message, item.action, item.model_name, item.notification_type,
     ].filter(Boolean).join(' ').toLowerCase()
     const matchesQuery = searchable.includes(query.toLowerCase())
@@ -468,12 +503,21 @@ function Workspace() {
     return <main className="p-8"><p>This section is not available for your account.</p><Link className="text-blue-700" to="/dashboard">Return to dashboard</Link></main>
   }
   const PageIcon = activeSection?.icon || FileText
-  const canCreate = ['clients', 'projects', 'tasks', 'tickets', 'requests'].includes(section) &&
-    (section !== 'clients' || ['ADMIN', 'PROJECT_MANAGER'].includes(user.role)) &&
-    (section !== 'projects' || ['ADMIN', 'PROJECT_MANAGER'].includes(user.role)) &&
-    (section !== 'tasks' || ['ADMIN', 'PROJECT_MANAGER'].includes(user.role)) &&
-    (section !== 'tickets' || ['ADMIN', 'PROJECT_MANAGER', 'CLIENT'].includes(user.role)) &&
-    (section !== 'requests' || user.role === 'CLIENT')
+  const hasPendingJoinRequest = section === 'join-requests' && data.some((item) => item.status === 'PENDING')
+  const hasApprovedJoinRequest = section === 'join-requests' && data.some((item) => item.status === 'APPROVED')
+  const canCreate = (
+    section === 'clients' && ['ADMIN', 'PROJECT_MANAGER'].includes(user.role)
+  ) || (
+    section === 'projects' && user.role === 'ADMIN'
+  ) || (
+    section === 'tasks' && ['ADMIN', 'PROJECT_MANAGER'].includes(user.role)
+  ) || (
+    section === 'tickets' && ['ADMIN', 'PROJECT_MANAGER', 'CLIENT'].includes(user.role)
+  ) || (
+    section === 'requests' && user.role === 'CLIENT'
+  ) || (
+    section === 'join-requests' && user.role === 'CLIENT' && !hasPendingJoinRequest && !hasApprovedJoinRequest
+  )
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -521,7 +565,7 @@ function Workspace() {
           </div>
           <div className="flex items-center gap-2">
             <button onClick={loadSection} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>
-            {canCreate && <button onClick={() => openForm()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={17} /><span className="hidden sm:inline">{section === 'requests' ? 'New request' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</span><span className="sm:hidden">New</span></button>}
+            {canCreate && <button onClick={() => openForm()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={17} /><span className="hidden sm:inline">{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</span><span className="sm:hidden">New</span></button>}
           </div>
         </header>
 
@@ -532,7 +576,7 @@ function Workspace() {
               <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{sectionTitles[section] || 'Reports'}</h2>
               <p className="mt-1 text-sm text-slate-500">{getSectionDescription(section, user.role)}</p>
             </div>
-            {['clients', 'projects', 'requests', 'tasks', 'tickets', 'notifications', 'activity'].includes(section) && (
+            {['clients', 'join-requests', 'projects', 'requests', 'tasks', 'tickets', 'notifications', 'activity'].includes(section) && (
               <div className="flex flex-wrap gap-2">
                 <label className="relative">
                   <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -549,7 +593,8 @@ function Workspace() {
           {loading ? <LoadingState label={`Loading ${sectionTitles[section]?.toLowerCase() || 'workspace'}...`} /> : (
             <>
               {section === 'clients' && <ClientsView items={filteredData} onEdit={openForm} onDelete={removeClient} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
-              {section === 'projects' && <ProjectsView items={filteredData} clients={clients} user={user} onEdit={openForm} onDelete={deleteResource} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} />}
+              {section === 'join-requests' && <JoinRequestsView items={filteredData} role={user.role} onReview={openJoinReview} />}
+              {section === 'projects' && <ProjectsView items={filteredData} clients={clients} user={user} onEdit={openForm} onDelete={deleteResource} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
               {section === 'requests' && <RequestsView items={filteredData} role={user.role} onReview={openReview} onResubmit={(item) => { setResubmitTarget(item); setResubmitText('') }} />}
               {section === 'tasks' && <TasksView items={filteredData} projects={projects} user={user} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} />}
               {section === 'tickets' && <TicketsView items={filteredData} projects={projects} role={user.role} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} onComments={openTicketComments} />}
@@ -589,6 +634,19 @@ function Workspace() {
         </form>
       </Modal>}
 
+      {joinReviewTarget && <Modal title="Review company access request" subtitle={`Request #${joinReviewTarget.id} · ${joinReviewTarget.company_name || `Company #${joinReviewTarget.client}`}`} onClose={() => setJoinReviewTarget(null)}>
+        <form onSubmit={reviewJoinRequest} className="space-y-4">
+          <label className="block">
+            <span className="mb-1.5 block text-xs font-semibold text-slate-600">Feedback (optional)</span>
+            <textarea rows={4} value={joinReviewFeedback} onChange={(event) => setJoinReviewFeedback(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Add a note for the client user." />
+          </label>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+            <button type="button" onClick={() => setJoinReviewTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Cancel</button>
+            <button className={`rounded-xl px-4 py-2.5 text-sm font-semibold text-white ${joinReviewStatus === 'APPROVED' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-red-600 hover:bg-red-700'}`}>{joinReviewStatus === 'APPROVED' ? 'Approve request' : 'Reject request'}</button>
+          </div>
+        </form>
+      </Modal>}
+
       {resubmitTarget && <Modal title="Provide additional information" subtitle={resubmitTarget.name} onClose={() => setResubmitTarget(null)}>
         <form onSubmit={resubmitRequest} className="space-y-4"><label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Additional information *</span><textarea required rows={5} value={resubmitText} onChange={(event) => setResubmitText(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Add the details requested by the review team." /></label><div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setResubmitTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Cancel</button><button className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">Resubmit</button></div></form>
       </Modal>}
@@ -599,6 +657,7 @@ function Workspace() {
 function getSectionDescription(section, role) {
   const descriptions = {
     clients: 'Keep client organizations and contact details organized.',
+    'join-requests': role === 'ADMIN' ? 'Review requests from client users to join a company.' : 'Request access to your company workspace and follow the review status.',
     projects: 'Track project ownership, delivery dates and progress.',
     requests: role === 'ADMIN' ? 'Review incoming client project requests.' : 'Submit a project brief and follow its review status.',
     tasks: 'Plan work, manage priorities and keep delivery moving.',
@@ -619,18 +678,44 @@ function ClientsView({ items, onEdit, onDelete, canManage, canDelete }) {
   </article>)}<EmptyState show={!items.length} title="No clients found" body="Create a client to start organizing projects by organization." /></div>
 }
 
-function ProjectsView({ items, clients, user, onEdit, onDelete, canManage }) {
+function ProjectsView({ items, clients, user, onEdit, onDelete, canManage, canDelete }) {
   return <div className="grid gap-4 xl:grid-cols-2">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-    <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-violet-50 text-violet-700"><FolderKanban size={20} /></span><div><h3 className="font-bold">{item.name}</h3><p className="text-xs text-slate-500">{item.client_name || clients.find((client) => client.id === item.client)?.name || `Client #${item.client}`}</p></div></div><StatusPill value={item.status} /></div>
+    <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-violet-50 text-violet-700"><FolderKanban size={20} /></span><div><h3 className="font-bold">{item.name}</h3><p className="text-xs text-slate-500">{item.client_name || clients.find((client) => client.id === item.client)?.name || `Client #${item.client}`}{item.project_type && ` · ${displayStatus(item.project_type)}`}</p></div></div><StatusPill value={item.status} /></div>
     <p className="mt-4 line-clamp-2 text-sm leading-6 text-slate-600">{item.description || 'No project description provided.'}</p>
-    <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs"><div><span className="text-slate-400">Project manager</span><strong className="mt-1 block text-slate-700">{item.project_manager_name || 'Assigned manager'}</strong></div><div><span className="text-slate-400">Priority</span><strong className="mt-1 block text-slate-700">{displayStatus(item.priority)}</strong></div><div><span className="text-slate-400">Start date</span><strong className="mt-1 block text-slate-700">{item.start_date || '—'}</strong></div><div><span className="text-slate-400">Deadline</span><strong className="mt-1 block text-slate-700">{item.deadline || '—'}</strong></div></div>
-    {canManage && <div className="mt-4 flex gap-2"><button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-50">Edit project</button><button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Delete project</button></div>}
+    <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs"><div><span className="text-slate-400">Project manager</span><strong className="mt-1 block text-slate-700">{item.project_manager_name || 'Assigned manager'}</strong></div><div><span className="text-slate-400">Client contact</span><strong className="mt-1 block text-slate-700">{item.client_user_name || 'Not specified'}</strong></div><div><span className="text-slate-400">Priority</span><strong className="mt-1 block text-slate-700">{displayStatus(item.priority)}</strong></div><div><span className="text-slate-400">Start date</span><strong className="mt-1 block text-slate-700">{item.start_date || '—'}</strong></div><div><span className="text-slate-400">Deadline</span><strong className="mt-1 block text-slate-700">{item.deadline || '—'}</strong></div></div>
+    {canManage && <div className="mt-4 flex gap-2"><button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-50">Edit project</button>{canDelete && <button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Delete project</button>}</div>}
     {user.role === 'CLIENT' && <p className="mt-4 text-xs text-slate-400">Project #{item.id}</p>}
   </article>)}<EmptyState show={!items.length} title="No projects yet" body="Projects available to your account will appear here." /></div>
 }
 
+function JoinRequestsView({ items, role, onReview }) {
+  const pendingRequest = items.some((item) => item.status === 'PENDING')
+  const approvedRequest = items.some((item) => item.status === 'APPROVED')
+  return <div className="space-y-4">
+    {role === 'ADMIN' && <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+      The requesting user's identity is not included here. Verify the requester independently before approving company access.
+    </div>}
+    {role === 'CLIENT' && (pendingRequest || approvedRequest) && <div className={`rounded-2xl border p-4 text-sm ${approvedRequest ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-blue-200 bg-blue-50 text-blue-800'}`}>
+      {approvedRequest ? 'Your company access request was approved. You can now use your company workspace.' : 'Your company access request is awaiting administrator review.'}
+    </div>}
+    {items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div><p className="text-xs font-semibold uppercase tracking-wide text-blue-600">Request #{item.id}</p><h3 className="mt-1 text-lg font-bold">{item.company_name || `Company #${item.client}`}</h3></div>
+        <StatusPill value={item.status} />
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Submitted {formatDate(item.created_at)}</p>
+      {item.admin_feedback && <p className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800"><strong>Administrator feedback:</strong> {item.admin_feedback}</p>}
+      {role === 'ADMIN' && item.status === 'PENDING' && <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+        <button onClick={() => onReview(item, 'APPROVED')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Approve access</button>
+        <button onClick={() => onReview(item, 'REJECTED')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">Reject</button>
+      </div>}
+    </article>)}
+    <EmptyState show={!items.length} title="No company access requests" body={role === 'CLIENT' ? 'Submit a request to join your company workspace.' : 'Client users have not requested company access yet.'} />
+  </div>
+}
+
 function RequestsView({ items, role, onReview, onResubmit }) {
-  return <div className="space-y-4">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-600">Request #{item.id} · {item.client_name || 'Your organization'}</p><h3 className="mt-1 text-lg font-bold">{item.name}</h3></div><StatusPill value={item.status} /></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{item.description}</p>{item.requirements && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><strong>Requirements:</strong> {item.requirements}</p>}<div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500"><span>Expected start: {item.expected_start_date}</span><span>Expected deadline: {item.expected_deadline}</span></div>{item.admin_feedback && <p className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800"><strong>Feedback:</strong> {item.admin_feedback}</p>}{role === 'ADMIN' && ['PENDING', 'NEEDS_INFORMATION'].includes(item.status) && <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button onClick={() => onReview(item, 'APPROVED')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Approve & create project</button><button onClick={() => onReview(item, 'NEEDS_INFORMATION')} className="rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">Request more information</button><button onClick={() => onReview(item, 'REJECTED')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">Reject</button></div>}{role === 'CLIENT' && item.status === 'NEEDS_INFORMATION' && <button onClick={() => onResubmit(item)} className="mt-4 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Resubmit information</button>}</article>)}<EmptyState show={!items.length} title="No project requests" body={role === 'CLIENT' ? 'Submit a request to begin discussing a new project.' : 'There are no requests waiting for review.'} /></div>
+  return <div className="space-y-4">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-600">Request #{item.id} · {item.client_name || 'Your organization'}{item.requested_by_name && ` · Submitted by ${item.requested_by_name}`}</p><h3 className="mt-1 text-lg font-bold">{item.name}</h3><p className="mt-1 text-xs text-slate-500">{displayStatus(item.project_type || 'OTHER')}</p></div><StatusPill value={item.status} /></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{item.description}</p>{item.requirements && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><strong>Requirements:</strong> {item.requirements}</p>}<div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500"><span>Expected start: {item.expected_start_date}</span><span>Expected deadline: {item.expected_deadline}</span></div>{item.admin_feedback && <p className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800"><strong>Feedback:</strong> {item.admin_feedback}</p>}{role === 'ADMIN' && ['PENDING', 'NEEDS_INFORMATION'].includes(item.status) && <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button onClick={() => onReview(item, 'APPROVED')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Approve & create project</button><button onClick={() => onReview(item, 'NEEDS_INFORMATION')} className="rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">Request more information</button><button onClick={() => onReview(item, 'REJECTED')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">Reject</button></div>}{role === 'CLIENT' && item.status === 'NEEDS_INFORMATION' && <button onClick={() => onResubmit(item)} className="mt-4 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Resubmit information</button>}</article>)}<EmptyState show={!items.length} title="No project requests" body={role === 'CLIENT' ? 'Submit a request to begin discussing a new project. If your account is not linked to a company yet, request company access first.' : 'There are no requests waiting for review.'} /></div>
 }
 
 function TasksView({ items, projects, user, onEdit, onDelete, onStatus }) {
@@ -678,12 +763,21 @@ function ResourceFields({ section, form, setForm, projects, clients, users, role
   const employeeOptions = users.filter((item) => ['EMPLOYEE', 'PROJECT_MANAGER'].includes(item.role) && item.is_active).map((item) => ({ value: item.id, label: `${item.first_name || item.username} · ${displayStatus(item.role)}` }))
   const statusFields = (key) => statusOptions[key].map((value) => ({ value, label: displayStatus(value) }))
   const priorityFields = priorityOptions.map((value) => ({ value, label: displayStatus(value) }))
+  const projectTypeFields = [
+    { value: 'WEB', label: 'Website' },
+    { value: 'MOBILE', label: 'Mobile application' },
+    { value: 'API', label: 'REST API' },
+    { value: 'GAME', label: 'Game development' },
+    { value: 'DESKTOP', label: 'Desktop application' },
+    { value: 'OTHER', label: 'Other' },
+  ]
 
   if (section === 'clients') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Organization name', 'text', null, true)}{field('contact_person', 'Contact person')}{field('email', 'Email', 'email')}{field('phone', 'Phone')}{field('address', 'Address', 'textarea')}{field('description', 'Notes', 'textarea')}{editing && field('is_active', 'Account status', 'text', [{ value: true, label: 'Active' }, { value: false, label: 'Inactive' }])}</div>
-  if (section === 'projects') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('client', 'Client', 'text', clientOptions, true)}{role === 'ADMIN' && field('project_manager', 'Project manager', 'text', users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => ({ value: item.id, label: item.first_name ? `${item.first_name} ${item.last_name}` : item.username })), true)}{field('start_date', 'Start date', 'date', null, true)}{field('deadline', 'Deadline', 'date', null, true)}{field('status', 'Status', 'text', statusFields('projects'))}{field('priority', 'Priority', 'text', priorityFields)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
+  if (section === 'join-requests') return <div className="space-y-3">{field('client', 'Company ID', 'number', null, true, 'Enter the company ID supplied by your company administrator.')}</div>
+  if (section === 'projects') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('client', 'Client', 'text', clientOptions, true)}{role === 'ADMIN' && field('project_manager', 'Project manager', 'text', users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => ({ value: item.id, label: item.first_name ? `${item.first_name} ${item.last_name}` : item.username })), true)}{field('start_date', 'Start date', 'date', null, true)}{field('deadline', 'Deadline', 'date', null, true)}{field('status', 'Status', 'text', statusFields('projects'))}{field('priority', 'Priority', 'text', priorityFields)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
   if (section === 'tasks') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Task title', 'text', null, true)}{field('due_date', 'Due date', 'date', null, true)}{field('status', 'Status', 'text', statusFields('tasks'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('assigned_to', 'Employee (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
   if (section === 'tickets') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Ticket title', 'text', null, true)}{field('status', 'Status', 'text', statusFields('tickets'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('assigned_to', 'Assign to (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea', null, true)}</div></div>
-  if (section === 'requests') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('expected_start_date', 'Expected start', 'date', null, true)}{field('expected_deadline', 'Expected deadline', 'date', null, true)}<div className="sm:col-span-2">{field('description', 'Project overview', 'textarea', null, true)}{field('requirements', 'Requirements', 'textarea')}</div></div>
+  if (section === 'requests') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('expected_start_date', 'Expected start', 'date', null, true)}{field('expected_deadline', 'Expected deadline', 'date', null, true)}<div className="sm:col-span-2">{field('description', 'Project overview', 'textarea', null, true)}{field('requirements', 'Requirements', 'textarea')}</div></div>
   return null
 }
 

@@ -161,7 +161,7 @@ function Landing() {
               </div>
 
               <p className="mt-5 max-w-lg text-xs leading-5 text-slate-500">
-                Public registration creates a client account. An administrator manages team roles and access.
+                Public registration creates a client account. After sign-in, request access to your company workspace; an administrator reviews the request and manages team roles.
               </p>
 
               <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 border-t border-slate-200 pt-6 text-sm font-medium text-slate-600">

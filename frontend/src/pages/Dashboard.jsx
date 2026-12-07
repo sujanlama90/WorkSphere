@@ -360,6 +360,10 @@ function Dashboard() {
             ? [{ name: 'Clients', path: '/workspace/clients', icon: Users }]
             : []),
 
+        ...(['ADMIN', 'CLIENT'].includes(user?.role)
+            ? [{ name: 'Company Access', path: '/workspace/join-requests', icon: Users }]
+            : []),
+
         ...(['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'].includes(user?.role)
             ? [
                 { name: 'Projects', path: '/workspace/projects', icon: FolderKanban },

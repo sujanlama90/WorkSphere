@@ -52,14 +52,12 @@ function Register() {
     setLoading(true)
 
     try {
-      const response = await api.post(
+      await api.post(
         'auth/register/',
         formData
       )
 
-      setSuccess('Account created successfully! Redirecting to login...')
-
-      console.log('Registration Response:', response.data)
+      setSuccess('Client account created. Sign in, then request access to your company workspace.')
 
       setTimeout(() => {
         navigate('/login', { replace: true })
@@ -133,9 +131,9 @@ function Register() {
             </h1>
 
             <p className="mt-6 max-w-md text-base leading-8 text-blue-100/80">
-              Create your WorkSphere account and manage projects,
-              organize tasks and collaborate with your team
-              from one powerful workspace.
+              Create a client account, then request access to your company
+              workspace. Once approved, follow projects, organize tasks and
+              collaborate with your team in one place.
             </p>
 
             <div className="mt-10 space-y-5">
