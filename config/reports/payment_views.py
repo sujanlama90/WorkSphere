@@ -1,0 +1,195 @@
+import csv
+from decimal import Decimal
+
+from django.db.models import Count, Q, Sum
+from django.http import HttpResponse
+
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+
+from payments.models import Payment
+from projects.models import Project
+from audit_logs.utils import create_audit_log
+
+
+class PaymentReportExportView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        user = request.user
+
+        if user.role == 'ADMIN':
+
+            projects = Project.objects.all()
+
+        elif user.role == 'PROJECT_MANAGER':
+
+            projects = Project.objects.filter(
+                project_manager=user
+            )
+
+        else:
+
+            raise PermissionDenied(
+                "You do not have permission to export payment reports."
+            )
+
+        projects = projects.select_related(
+            'client',
+            'project_manager'
+        ).annotate(
+            paid_amount=Sum(
+                'payments__amount',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.PAID
+                )
+            ),
+            pending_amount=Sum(
+                'payments__amount',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.PENDING
+                )
+            ),
+            failed_amount=Sum(
+                'payments__amount',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.FAILED
+                )
+            ),
+            total_payment_count=Count(
+                'payments',
+                distinct=True
+            ),
+            paid_count=Count(
+                'payments',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.PAID
+                ),
+                distinct=True
+            ),
+            pending_count=Count(
+                'payments',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.PENDING
+                ),
+                distinct=True
+            ),
+            failed_count=Count(
+                'payments',
+                filter=Q(
+                    payments__status=Payment.PaymentStatus.FAILED
+                ),
+                distinct=True
+            )
+        ).order_by('id')
+
+        response = HttpResponse(
+            content_type='text/csv'
+        )
+
+        response['Content-Disposition'] = (
+            'attachment; filename="payment_report.csv"'
+        )
+
+        writer = csv.writer(response)
+
+        writer.writerow([
+            'Project ID',
+            'Project Name',
+            'Client Company',
+            'Project Manager',
+            'Project Total Amount',
+            'Advance Percentage',
+            'Total Paid',
+            'Remaining Balance',
+            'Pending Amount',
+            'Failed Amount',
+            'Total Payments',
+            'Paid Payments',
+            'Pending Payments',
+            'Failed Payments',
+            'Payment Status'
+        ])
+
+        exported_count = 0
+
+        for project in projects.iterator():
+
+            paid_amount = (
+                project.paid_amount
+                if project.paid_amount is not None
+                else Decimal('0.00')
+            )
+
+            pending_amount = (
+                project.pending_amount
+                if project.pending_amount is not None
+                else Decimal('0.00')
+            )
+
+            failed_amount = (
+                project.failed_amount
+                if project.failed_amount is not None
+                else Decimal('0.00')
+            )
+
+            remaining_balance = max(
+                project.total_amount - paid_amount,
+                Decimal('0.00')
+            )
+
+            if (
+                project.total_amount > 0
+                and paid_amount >= project.total_amount
+            ):
+                payment_status = 'FULLY_PAID'
+
+            elif paid_amount > 0:
+                payment_status = 'PARTIALLY_PAID'
+
+            elif project.pending_count > 0:
+                payment_status = 'PAYMENT_PENDING'
+
+            elif project.failed_count > 0:
+                payment_status = 'PAYMENT_FAILED'
+
+            else:
+                payment_status = 'NOT_PAID'
+
+            writer.writerow([
+                project.id,
+                project.name,
+                project.client.name if project.client else '',
+                (
+                    project.project_manager.username
+                    if project.project_manager else ''
+                ),
+                project.total_amount,
+                project.advance_percentage,
+                paid_amount,
+                remaining_balance,
+                pending_amount,
+                failed_amount,
+                project.total_payment_count,
+                project.paid_count,
+                project.pending_count,
+                project.failed_count,
+                payment_status
+            ])
+
+            exported_count += 1
+
+        create_audit_log(
+            request=request,
+            action='EXPORT',
+            instance=projects.first() if exported_count else user,
+            description=(
+                f"Exported payment report containing "
+                f"{exported_count} projects by '{user.username}'."
+            )
+        )
+
+        return response
