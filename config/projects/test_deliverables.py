@@ -107,6 +107,31 @@ class ProjectDeliverableAPITests(APITestCase):
 
         self.assertEqual(ProjectDeliverable.objects.count(), 0)
 
+
+    def test_deliverables_require_project_completion_even_when_paid(self):
+
+        self.mark_project_fully_paid()
+        self.project.status = Project.Status.IN_PROGRESS
+        self.project.save(update_fields=['status'])
+
+        self.client.force_authenticate(user=self.manager)
+
+        response = self.client.post(
+            self.url,
+            {
+                'project': self.project.id,
+                'title': 'Premature Handover',
+                'file': self.upload_file()
+            },
+            format='multipart'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+        self.assertEqual(ProjectDeliverable.objects.count(), 0)
+
     def test_project_manager_can_upload_after_full_payment(self):
 
         self.mark_project_fully_paid()
