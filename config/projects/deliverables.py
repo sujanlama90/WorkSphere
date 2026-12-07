@@ -138,7 +138,7 @@ class ProjectDeliverableViewSet(ModelViewSet):
                     project__payments__status=Payment.PaymentStatus.PAID
                 )
             )
-        )
+        ).order_by('-created_at', '-pk')
 
         if user.role == User.Role.ADMIN:
             return queryset
