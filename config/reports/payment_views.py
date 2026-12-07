@@ -13,6 +13,11 @@ from projects.models import Project
 from audit_logs.utils import create_audit_log
 
 
+def format_amount(value):
+    """Return monetary values with exactly two decimal places for CSV."""
+    return f'{value:.2f}'
+
+
 class PaymentReportExportView(APIView):
 
     permission_classes = [IsAuthenticated]
@@ -216,16 +221,16 @@ class PaymentReportExportView(APIView):
                     project.project_manager.username
                     if project.project_manager else ''
                 ),
-                project.total_amount,
+                format_amount(project.total_amount),
                 project.advance_percentage,
-                expected_advance_amount,
-                advance_paid_amount,
-                full_paid_amount,
-                final_paid_amount,
-                paid_amount,
-                remaining_balance,
-                pending_amount,
-                failed_amount,
+                format_amount(expected_advance_amount),
+                format_amount(advance_paid_amount),
+                format_amount(full_paid_amount),
+                format_amount(final_paid_amount),
+                format_amount(paid_amount),
+                format_amount(remaining_balance),
+                format_amount(pending_amount),
+                format_amount(failed_amount),
                 project.total_payment_count,
                 project.paid_count,
                 project.pending_count,
