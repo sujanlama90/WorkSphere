@@ -158,7 +158,9 @@ function Workspace() {
       if (section === 'projects') setProjects(items)
       if (section === 'clients') setClients(items)
       if (section === 'time') {
-        setActiveTimer(items.find((entry) => !entry.end_time) || null)
+        // Only the logged-in user's running timer is stoppable here.
+        // Other users' running timers remain visible in the history for PM/Admin.
+        setActiveTimer(items.find((entry) => !entry.end_time && entry.user === user.id) || null)
         setTimeTasks(await fetchAllPages('tasks/'))
       }
 
@@ -610,7 +612,7 @@ function Workspace() {
               {section === 'tasks' && <TasksView items={filteredData} projects={projects} user={user} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} />}
               {section === 'tickets' && <TicketsView items={filteredData} projects={projects} role={user.role} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} onComments={openTicketComments} />}
               {section === 'notifications' && <NotificationsView items={filteredData} onRead={markRead} />}
-              {section === 'time' && <TimeView items={data} tasks={timeTasks} activeTimer={activeTimer} form={form} setForm={setForm} onStart={startTimer} onStop={stopTimer} />}
+              {section === 'time' && <TimeView items={data} tasks={timeTasks} activeTimer={activeTimer} role={user.role} form={form} setForm={setForm} onStart={startTimer} onStop={stopTimer} />}
               {section === 'reports' && <ReportsView onDownload={downloadReport} />}
               {section === 'activity' && <ActivityView items={filteredData} />}
             </>
@@ -755,11 +757,11 @@ function NotificationsView({ items, onRead }) {
   })}<EmptyState show={!items.length} title="You're all caught up" body="New workspace updates will appear here." /></div>
 }
 
-function TimeView({ items, tasks, activeTimer, form, setForm, onStart, onStop }) {
+function TimeView({ items, tasks, activeTimer, role, form, setForm, onStart, onStop }) {
   const availableTasks = tasks.filter((task, index, list) => list.findIndex((entry) => entry.id === task.id) === index)
   return <div className="space-y-5">
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">Current session</p><h3 className="mt-1 text-lg font-bold">{activeTimer ? `Tracking task #${activeTimer.task}` : 'No timer running'}</h3><p className="mt-1 text-sm text-slate-500">{activeTimer ? `Started ${formatDate(activeTimer.start_time)}` : 'Choose a task to start recording time.'}</p></div>{activeTimer ? <button onClick={onStop} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">Stop timer</button> : <form onSubmit={onStart} className="flex flex-wrap gap-2"><select required value={form.task || ''} onChange={(event) => setForm((value) => ({ ...value, task: event.target.value }))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"><option value="">Select task</option>{availableTasks.map((task) => <option key={task.id} value={task.id}>{task.title || `Task #${task.id}`}</option>)}</select><input value={form.description || ''} onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))} placeholder="What are you working on?" className="w-52 rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /><button className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">Start timer</button></form>}</div></section>
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-100 px-5 py-4"><h3 className="font-bold">Time history</h3></div>{items.length ? <div className="divide-y divide-slate-100">{items.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><p className="font-semibold">Task #{item.task}</p><p className="mt-1 text-xs text-slate-500">{item.description || 'No description'} · {formatDate(item.start_time)}</p></div><div className="text-right"><p className="text-sm font-bold">{item.duration || (item.end_time ? 'Saved' : 'Running')}</p><p className="text-xs text-slate-400">{item.end_time ? 'Completed' : 'In progress'}</p></div></div>)}</div> : <EmptyState title="No time entries yet" body="Start a timer to record your first work session." />}</section>
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-100 px-5 py-4"><h3 className="font-bold">Time history</h3></div>{items.length ? <div className="divide-y divide-slate-100">{items.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><p className="font-semibold">Task #{item.task}</p><p className="mt-1 text-xs text-slate-500">{item.description || 'No description'} · {formatDate(item.start_time)}</p>{['ADMIN', 'PROJECT_MANAGER'].includes(role) && <p className="mt-1 text-xs text-slate-400">Employee #{item.user}</p>}</div><div className="text-right"><p className="text-sm font-bold">{item.duration || (item.end_time ? 'Saved' : 'Running')}</p><p className="text-xs text-slate-400">{item.end_time ? 'Completed' : 'In progress'}</p></div></div>)}</div> : <EmptyState title="No time entries yet" body="Start a timer to record your first work session." />}</section>
   </div>
 }
 
