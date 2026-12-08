@@ -49,6 +49,21 @@ const listData = (data) => {
   return []
 }
 
+const fetchAllPages = async (endpoint) => {
+  const items = []
+  let next = endpoint
+  while (next) {
+    const response = await api.get(next)
+    if (Array.isArray(response.data)) {
+      items.push(...response.data)
+      break
+    }
+    items.push(...(response.data?.results || []))
+    next = response.data?.next || null
+  }
+  return items
+}
+
 const displayStatus = (value) => (value || 'UNKNOWN').replaceAll('_', ' ')
 
 const errorMessage = (error) => {
@@ -127,24 +142,20 @@ function Workspace() {
       if (section === 'clients') setClients(items)
       if (section === 'time') {
         setActiveTimer(items.find((entry) => !entry.end_time) || null)
-        const taskResponse = await api.get('tasks/')
-        setTimeTasks(listData(taskResponse.data))
+        setTimeTasks(await fetchAllPages('tasks/'))
       }
 
       if (section === 'tasks' || section === 'tickets') {
-        const projectResponse = await api.get('projects/')
-        setProjects(listData(projectResponse.data))
+        setProjects(await fetchAllPages('projects/'))
       }
 
       if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'tasks', 'tickets'].includes(section)) {
-        const clientResponse = await api.get('clients/clients/')
-        setClients(listData(clientResponse.data))
+        setClients(await fetchAllPages('clients/clients/'))
       }
 
       if (user.role === 'ADMIN' && ['projects', 'tasks', 'tickets', 'requests'].includes(section)) {
         try {
-          const userResponse = await api.get('auth/users/')
-          setUsers(listData(userResponse.data))
+          setUsers(await fetchAllPages('auth/users/'))
         } catch {
           setUsers([])
         }
