@@ -158,7 +158,7 @@ function MyTasks() {
     return (
         <div className="space-y-6">
 
-            <main className="space-y-6">
+            <div className="space-y-6">
                 <section className="flex flex-wrap items-end justify-between gap-4">
                     <div><p className="mb-2 text-[10px] font-bold uppercase tracking-[.18em] text-blue-700">Personal workspace</p><h2 className="text-2xl font-bold tracking-tight text-slate-950">My tasks</h2><p className="mt-1 text-sm text-slate-500">View and track the work assigned to you.</p></div>
                     <button onClick={fetchTasks} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"><RefreshCw size={15} /> Refresh</button>
@@ -382,7 +382,7 @@ function MyTasks() {
                     © {new Date().getFullYear()} WorkSphere. All rights reserved.
                 </footer>
 
-            </main>
+            </div>
         </div>
     )
 }
