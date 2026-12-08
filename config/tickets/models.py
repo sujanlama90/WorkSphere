@@ -3,6 +3,7 @@ from django.db import models
 
 from accounts.models import User
 from projects.models import Project
+from projects.storage import private_deliverable_storage
 
 
 class TicketPrioritySetting(models.Model):
@@ -163,6 +164,7 @@ class TicketAttachment(models.Model):
 
     file = models.FileField(
         upload_to='ticket_attachments/',
+        storage=private_deliverable_storage,
     )
 
     uploaded_at = models.DateTimeField(auto_now_add=True)
