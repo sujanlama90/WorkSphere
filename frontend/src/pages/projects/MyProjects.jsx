@@ -13,7 +13,9 @@ import {
     MessageSquare,
     Send,
     User,
-    CheckCircle2
+    CheckCircle2,
+    Edit,
+    X
 } from 'lucide-react'
 
 import api from '../../api/axios'
@@ -39,6 +41,11 @@ function MyProjects() {
     const [error, setError] = useState('')
     const [search, setSearch] = useState('')
     const [statusFilter, setStatusFilter] = useState('ALL')
+    const [editingProject, setEditingProject] = useState(null)
+    const [projectForm, setProjectForm] = useState({})
+    const [employees, setEmployees] = useState([])
+    const [savingProject, setSavingProject] = useState(false)
+    const [editError, setEditError] = useState('')
 
     const [expandedProject, setExpandedProject] = useState(null)
     const [tasksByProject, setTasksByProject] = useState({})
@@ -58,7 +65,13 @@ function MyProjects() {
             setLoading(true)
             setError('')
 
-            setProjects(await fetchAllPages('projects/'))
+            const projectData = await fetchAllPages('projects/')
+            setProjects(projectData)
+            try {
+                setEmployees((await fetchAllPages('auth/users/')).filter(user => user.role === 'EMPLOYEE' && user.is_active !== false))
+            } catch {
+                setEmployees([])
+            }
         } catch (err) {
             setError(
                 err.response?.data?.detail ||
@@ -96,6 +109,41 @@ function MyProjects() {
             console.error('Unable to load tasks:', err)
         } finally {
             setLoadingTasks(false)
+        }
+    }
+
+    const openProjectEditor = (project) => {
+        setEditingProject(project)
+        setEditError('')
+        setProjectForm({
+            name: project.name || '',
+            description: project.description || '',
+            project_type: project.project_type || 'OTHER',
+            start_date: project.start_date || '',
+            deadline: project.deadline || '',
+            status: project.status || 'PLANNING',
+            priority: project.priority || 'MEDIUM',
+            employees: Array.isArray(project.employees) ? project.employees.map(Number) : [],
+        })
+    }
+
+    const saveProject = async (event) => {
+        event.preventDefault()
+        if (!editingProject) return
+        try {
+            setSavingProject(true)
+            setEditError('')
+            await api.patch(`projects/${editingProject.id}/`, {
+                ...projectForm,
+                employees: projectForm.employees.map(Number),
+            })
+            setEditingProject(null)
+            await fetchProjects()
+        } catch (err) {
+            const data = err.response?.data
+            setEditError(data?.detail || Object.values(data || {}).flat()[0] || 'Unable to update project. Please try again.')
+        } finally {
+            setSavingProject(false)
         }
     }
 
@@ -472,6 +520,15 @@ function MyProjects() {
                                     </div>
                                 </div>
 
+                                <button
+                                    type="button"
+                                    onClick={() => openProjectEditor(project)}
+                                    className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-semibold text-indigo-700 transition hover:bg-indigo-50"
+                                >
+                                    <Edit size={16} />
+                                    Edit Project
+                                </button>
+
                                 {/* View Tasks Button */}
                                 <button
                                     onClick={() => handleProjectToggle(project.id)}
@@ -660,6 +717,37 @@ function MyProjects() {
                 </div>
             )}
         </div>
+
+            {editingProject && (
+                <div className="fixed inset-0 z-[70] grid place-items-center overflow-y-auto bg-slate-950/50 p-4 backdrop-blur-sm">
+                    <section role="dialog" aria-modal="true" aria-label="Edit project" className="my-8 w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl">
+                        <div className="mb-5 flex items-start justify-between gap-4">
+                            <div>
+                                <h2 className="text-xl font-bold text-slate-900">Edit Project</h2>
+                                <p className="mt-1 text-sm text-slate-500">{editingProject.name}</p>
+                            </div>
+                            <button type="button" onClick={() => setEditingProject(null)} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Close"><X size={19} /></button>
+                        </div>
+                        <form onSubmit={saveProject} className="space-y-4">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <label className="block sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project name</span><input required value={projectForm.name} onChange={e => setProjectForm(v => ({ ...v, name: e.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+                                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project type</span><select value={projectForm.project_type} onChange={e => setProjectForm(v => ({ ...v, project_type: e.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">{[['WEB','Website'],['MOBILE','Mobile application'],['API','REST API'],['GAME','Game development'],['DESKTOP','Desktop application'],['OTHER','Other']].map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Status</span><select value={projectForm.status} onChange={e => setProjectForm(v => ({ ...v, status: e.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">{['PLANNING','IN_PROGRESS','ON_HOLD','COMPLETED','CANCELLED'].map(value => <option key={value} value={value}>{value.replaceAll('_',' ')}</option>)}</select></label>
+                                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Priority</span><select value={projectForm.priority} onChange={e => setProjectForm(v => ({ ...v, priority: e.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">{['LOW','MEDIUM','HIGH','URGENT'].map(value => <option key={value} value={value}>{value}</option>)}</select></label>
+                                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Start date</span><input required type="date" value={projectForm.start_date} onChange={e => setProjectForm(v => ({ ...v, start_date: e.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+                                <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Deadline</span><input required type="date" value={projectForm.deadline} onChange={e => setProjectForm(v => ({ ...v, deadline: e.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+                                <label className="block sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Description</span><textarea rows={4} value={projectForm.description} onChange={e => setProjectForm(v => ({ ...v, description: e.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+                                <label className="block sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Assigned employees</span><select multiple value={projectForm.employees.map(String)} onChange={e => setProjectForm(v => ({ ...v, employees: Array.from(e.target.selectedOptions, option => Number(option.value)) }))} className="min-h-32 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">{employees.map(employee => <option key={employee.id} value={employee.id}>{[employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.username}</option>)}</select><small className="mt-1 block text-xs text-slate-400">Hold Command (Mac) or Ctrl (Windows) to select multiple employees.</small></label>
+                            </div>
+                            {editError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{String(editError)}</p>}
+                            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                                <button type="button" onClick={() => setEditingProject(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Cancel</button>
+                                <button disabled={savingProject} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{savingProject ? 'Saving...' : 'Save changes'}</button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            )}
     )
 }
 
