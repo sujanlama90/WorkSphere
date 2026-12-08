@@ -2,6 +2,9 @@ import base64
 import binascii
 import json
 import requests
+from urllib.parse import urlencode
+
+from django.http import HttpResponseRedirect
 
 from decimal import Decimal
 
@@ -283,6 +286,37 @@ class InitiateEsewaPaymentView(APIView):
         )
 
 
+
+
+# ==================================================
+# FRONTEND PAYMENT RESULT REDIRECT
+# ==================================================
+
+def redirect_to_payment_result(result, message, payment=None):
+    """
+    Redirect the browser to the React result page.
+    Payment status is updated only after server-side eSewa verification.
+    """
+    params = {
+        "result": result,
+        "message": message,
+    }
+
+    if payment is not None:
+        params.update({
+            "payment_id": payment.id,
+            "project": payment.project.name,
+            "payment_type": payment.payment_type,
+            "amount": str(payment.amount),
+            "payment_status": payment.status,
+        })
+
+    frontend_url = settings.FRONTEND_URL.rstrip("/")
+    return HttpResponseRedirect(
+        f"{frontend_url}/payment-result?{urlencode(params)}"
+    )
+
+
 # ==================================================
 # ESEWA SUCCESS CALLBACK
 # ==================================================
@@ -294,202 +328,140 @@ class EsewaSuccessView(APIView):
     def get(self, request):
 
         encoded_data = request.query_params.get("data")
-
         if not encoded_data:
-            return Response(
-                {"error": "eSewa callback data is missing."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The eSewa payment response was missing."
             )
 
         try:
-            decoded_bytes = base64.b64decode(
-                encoded_data,
-                validate=True
-            )
-
-            callback_data = json.loads(
-                decoded_bytes.decode("utf-8")
-            )
-
-        except (
-            ValueError,
-            UnicodeDecodeError,
-            binascii.Error,
-            json.JSONDecodeError
-        ):
-            return Response(
-                {"error": "Invalid eSewa callback data."},
-                status=status.HTTP_400_BAD_REQUEST
+            decoded_bytes = base64.b64decode(encoded_data, validate=True)
+            callback_data = json.loads(decoded_bytes.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError, binascii.Error, json.JSONDecodeError):
+            return redirect_to_payment_result(
+                "failure", "The payment response from eSewa was invalid."
             )
 
         if not isinstance(callback_data, dict):
-            return Response(
-                {"error": "Invalid callback data format."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The payment response format was invalid."
             )
 
         signed_field_names = callback_data.get("signed_field_names")
-
         if not isinstance(signed_field_names, str):
-            return Response(
-                {"error": "Invalid signed fields."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The payment signature information was missing."
             )
 
         signed_fields = signed_field_names.split(",")
-
         required_fields = {
             "status",
             "total_amount",
             "transaction_uuid",
             "product_code",
         }
-
         if (
             len(signed_fields) != len(set(signed_fields))
             or not required_fields.issubset(set(signed_fields))
         ):
-            return Response(
-                {"error": "Required callback fields are not signed."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The payment response did not contain all required signed fields."
             )
 
         if not verify_esewa_signature(
             callback_data,
             callback_data.get("signature")
         ):
-            return Response(
-                {"error": "Invalid eSewa signature."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The payment signature could not be verified."
             )
 
         if callback_data.get("status") != "COMPLETE":
-            return Response(
-                {"error": "eSewa has not confirmed this payment."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "pending", "eSewa has not confirmed this payment as complete."
             )
 
         if callback_data.get("product_code") != settings.ESEWA_PRODUCT_CODE:
-            return Response(
-                {"error": "Invalid eSewa product code."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The payment gateway product code did not match."
             )
 
         callback_amount = normalize_esewa_amount(
             callback_data.get("total_amount")
         )
-
         if callback_amount is None:
-            return Response(
-                {"error": "Invalid payment amount."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The payment amount returned by eSewa was invalid."
             )
 
-        transaction_uuid = callback_data.get("transaction_uuid")
-
-        payment = Payment.objects.filter(
-            transaction_uuid=transaction_uuid
+        payment = Payment.objects.select_related("project").filter(
+            transaction_uuid=callback_data.get("transaction_uuid")
         ).first()
 
         if payment is None:
-            return Response(
-                {"error": "Payment transaction not found."},
-                status=status.HTTP_404_NOT_FOUND
+            return redirect_to_payment_result(
+                "failure", "We could not find this payment transaction."
             )
 
         if callback_amount != payment.amount:
-            return Response(
-                {"error": "Payment amount does not match."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The payment amount did not match our records.",
+                payment
             )
 
-        # Browser callback alone is not trusted.
-        # Verify directly with eSewa.
+        # Never trust the browser callback alone. Verify directly with eSewa.
         esewa_result = verify_esewa_transaction(payment)
-
         if esewa_result is None:
-            return Response(
-                {
-                    "error": (
-                        "Unable to verify payment with eSewa. "
-                        "Payment remains pending. Please retry verification."
-                    )
-                },
-                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            return redirect_to_payment_result(
+                "pending",
+                "We received eSewa's response, but could not verify it with the gateway. Please check the status again.",
+                payment
             )
 
         if esewa_result.get("status") != "COMPLETE":
-            return Response(
-                {
-                    "message": "eSewa payment is not completed.",
-                    "esewa_status": esewa_result.get("status"),
-                    "payment_status": payment.status,
-                },
-                status=status.HTTP_202_ACCEPTED
+            return redirect_to_payment_result(
+                "pending",
+                "eSewa has not confirmed a final payment result yet. Please check again later.",
+                payment
             )
 
-        # Also verify the returned amount and identifiers
-        # before marking the payment as paid.
         verified_amount = normalize_esewa_amount(
             esewa_result.get("total_amount")
         )
-
         if (
             esewa_result.get("product_code") != settings.ESEWA_PRODUCT_CODE
-            or str(esewa_result.get("transaction_uuid"))
-            != str(payment.transaction_uuid)
+            or str(esewa_result.get("transaction_uuid")) != str(payment.transaction_uuid)
             or verified_amount != payment.amount
         ):
-            return Response(
-                {"error": "eSewa verification details do not match."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure",
+                "The verified payment details did not match our records.",
+                payment
             )
 
         with transaction.atomic():
+            payment = Payment.objects.select_for_update().select_related(
+                "project"
+            ).get(id=payment.id)
 
-            payment = Payment.objects.select_for_update().get(
-                id=payment.id
-            )
+            if payment.status != Payment.PaymentStatus.PAID:
+                if payment.status != Payment.PaymentStatus.PENDING:
+                    return redirect_to_payment_result(
+                        "failure", "This payment is no longer pending.", payment
+                    )
 
-            if payment.status == Payment.PaymentStatus.PAID:
-                return Response(
-                    {
-                        "message": "Payment was already verified.",
-                        "payment_id": payment.id,
-                        "status": payment.status,
-                    },
-                    status=status.HTTP_200_OK
+                payment.mark_as_paid(
+                    transaction_code=(
+                        esewa_result.get("ref_id")
+                        or callback_data.get("transaction_code")
+                    )
                 )
 
-            if payment.status != Payment.PaymentStatus.PENDING:
-                return Response(
-                    {"error": "This payment is not pending."},
-                    status=status.HTTP_400_BAD_REQUEST
-                )
-
-            payment.mark_as_paid(
-                transaction_code=(
-                    esewa_result.get("ref_id")
-                    or callback_data.get("transaction_code")
-                )
-            )
-
-        return Response(
-            {
-                "message": "Payment successfully verified.",
-                "payment_id": payment.id,
-                "project": payment.project.name,
-                "payment_type": payment.payment_type,
-                "amount": str(payment.amount),
-                "status": payment.status,
-            },
-            status=status.HTTP_200_OK
+        return redirect_to_payment_result(
+            "success",
+            "Your payment has been successfully verified.",
+            payment
         )
 
-
-# ==================================================
-# ESEWA FAILURE CALLBACK
-# ==================================================
 
 class EsewaFailureView(APIView):
 
@@ -497,47 +469,34 @@ class EsewaFailureView(APIView):
 
     def get(self, request):
 
-        transaction_uuid = request.query_params.get(
-            "transaction_uuid"
-        )
-
+        transaction_uuid = request.query_params.get("transaction_uuid")
         if not transaction_uuid:
-            return Response(
-                {"error": "Transaction UUID is missing."},
-                status=status.HTTP_400_BAD_REQUEST
+            return redirect_to_payment_result(
+                "failure", "The eSewa transaction reference was missing."
             )
 
-        payment = Payment.objects.filter(
+        payment = Payment.objects.select_related("project").filter(
             transaction_uuid=transaction_uuid
         ).first()
 
         if payment is None:
-            return Response(
-                {"error": "Payment transaction not found."},
-                status=status.HTTP_404_NOT_FOUND
+            return redirect_to_payment_result(
+                "failure", "We could not find this payment transaction."
             )
 
         if payment.status == Payment.PaymentStatus.PAID:
-            return Response(
-                {
-                    "message": "Payment is already verified.",
-                    "status": payment.status,
-                },
-                status=status.HTTP_200_OK
+            return redirect_to_payment_result(
+                "success",
+                "This payment has already been verified successfully.",
+                payment
             )
 
         # A browser failure redirect is not proof of failure.
-        # Keep pending until independently verified.
-        return Response(
-            {
-                "message": (
-                    "Payment was not confirmed by the failure redirect. "
-                    "The transaction remains pending until verified."
-                ),
-                "payment_id": payment.id,
-                "status": payment.status,
-            },
-            status=status.HTTP_200_OK
+        # Keep the payment pending until eSewa status is independently checked.
+        return redirect_to_payment_result(
+            "pending",
+            "eSewa did not confirm this payment. Check its status in Payment Center before trying again.",
+            payment
         )
 
 
