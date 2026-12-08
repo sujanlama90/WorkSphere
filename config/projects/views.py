@@ -636,6 +636,90 @@ class ProjectRequestViewSet(ModelViewSet):
         )
 
     # --------------------------------------------------
+    # CLIENT CANCEL PROJECT REQUEST
+    # --------------------------------------------------
+
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
+
+        if request.user.role != User.Role.CLIENT:
+            return Response(
+                {"detail": "Only clients can cancel their own project requests."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        project_request = self.get_object()
+
+        if project_request.status not in [
+            ProjectRequest.Status.PENDING,
+            ProjectRequest.Status.NEEDS_INFORMATION,
+        ]:
+            return Response(
+                {
+                    "detail": (
+                        "Only pending or information-requested project "
+                        "requests can be cancelled."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        with transaction.atomic():
+            project_request.status = ProjectRequest.Status.CANCELLED
+            project_request.save(update_fields=["status", "updated_at"])
+
+            create_audit_log(
+                request=request,
+                action='UPDATE',
+                instance=project_request,
+                description=(
+                    f"Client cancelled project request "
+                    f"'{project_request.name}'."
+                )
+            )
+
+            # Notify all active Admin users about the cancellation.
+            admins = User.objects.filter(
+                role=User.Role.ADMIN,
+                is_active=True
+            )
+            for admin in admins:
+                Notification.objects.create(
+                    recipient=admin,
+                    actor=request.user,
+                    title="Project Request Cancelled",
+                    message=(
+                        f"Client {request.user.username} cancelled "
+                        f"project request '{project_request.name}'."
+                    ),
+                    notification_type=Notification.NotificationType.PROJECT
+                )
+
+            # Send an in-app confirmation to the client.
+            if request.user.is_active:
+                Notification.objects.create(
+                    recipient=request.user,
+                    actor=request.user,
+                    title="Project Request Cancelled",
+                    message=(
+                        f"Your project request '{project_request.name}' "
+                        f"has been cancelled successfully."
+                    ),
+                    notification_type=Notification.NotificationType.PROJECT
+                )
+
+        return Response(
+            {
+                "message": "Project request cancelled successfully.",
+                "request": ProjectRequestSerializer(
+                    project_request,
+                    context=self.get_serializer_context()
+                ).data,
+            },
+            status=status.HTTP_200_OK
+        )
+
+    # --------------------------------------------------
     # CLIENT RESUBMIT ADDITIONAL INFORMATION
     # --------------------------------------------------
 
