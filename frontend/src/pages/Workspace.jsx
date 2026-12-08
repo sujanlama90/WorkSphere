@@ -145,6 +145,10 @@ function Workspace() {
         setTimeTasks(await fetchAllPages('tasks/'))
       }
 
+      if (section === 'join-requests' && user.role === 'CLIENT') {
+        setClients(await fetchAllPages('clients/clients/'))
+      }
+
       if (section === 'tasks' || section === 'tickets') {
         setProjects(await fetchAllPages('projects/'))
       }
@@ -153,7 +157,7 @@ function Workspace() {
         setClients(await fetchAllPages('clients/clients/'))
       }
 
-      if (user.role === 'ADMIN' && ['projects', 'tasks', 'tickets', 'requests'].includes(section)) {
+      if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'tasks', 'tickets', 'requests'].includes(section)) {
         try {
           setUsers(await fetchAllPages('auth/users/'))
         } catch {
@@ -197,7 +201,7 @@ function Workspace() {
       clients: { name: '', contact_person: '', email: '', phone: '', address: '', description: '', is_active: true },
       projects: {
         name: '', description: '', project_type: 'OTHER', client: '', project_manager: user?.role === 'PROJECT_MANAGER' ? user.id : '',
-        start_date: '', deadline: '', status: 'PLANNING', priority: 'MEDIUM',
+        start_date: '', deadline: '', status: 'PLANNING', priority: 'MEDIUM', total_amount: '0.00', advance_percentage: '30.00',
       },
       tasks: { project: '', title: '', description: '', assigned_to: '', due_date: '', status: 'TODO', priority: 'MEDIUM' },
       tickets: { project: '', title: '', description: '', assigned_to: '', status: 'OPEN', priority: 'MEDIUM' },
@@ -700,10 +704,10 @@ function ActivityView({ items }) {
 }
 
 function ResourceFields({ section, form, setForm, projects, clients, users, role, editing }) {
-  const field = (name, label, type = 'text', options = null, required = false, hint = '') => <label key={name} className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}{required && <span className="text-red-500"> *</span>}</span>{options ? <select required={required} value={form[name] ?? ''} disabled={editing && name === 'project'} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm disabled:bg-slate-100"><option value="">Select {label.toLowerCase()}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : type === 'textarea' ? <textarea required={required} rows={3} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /> : <input required={required} type={type} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />}{hint && <small className="mt-1 block text-xs text-slate-400">{hint}</small>}</label>
-  const clientOptions = clients.filter((item) => item.is_active).map((item) => ({ value: item.id, label: item.name }))
+  const field = (name, label, type = 'text', options = null, required = false, hint = '') => <label key={name} className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}{required && <span className="text-red-500"> *</span>}</span>{options ? <select required={required} value={form[name] ?? ''} disabled={editing && name === 'project'} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm disabled:bg-slate-100"><option value="">Select {label.toLowerCase()}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : type === 'textarea' ? <textarea required={required} rows={3} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /> : <input required={required} type={type} min={type === 'number' ? (name === 'advance_percentage' ? '0.01' : '0') : undefined} max={name === 'advance_percentage' ? '100' : undefined} step={type === 'number' ? '0.01' : undefined} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />}{hint && <small className="mt-1 block text-xs text-slate-400">{hint}</small>}</label>
+  const clientOptions = clients.filter((item) => item.is_active !== false).map((item) => ({ value: item.id, label: item.name }))
   const projectOptions = projects.map((item) => ({ value: item.id, label: item.name }))
-  const employeeOptions = users.filter((item) => ['EMPLOYEE', 'PROJECT_MANAGER'].includes(item.role) && item.is_active).map((item) => ({ value: item.id, label: `${item.first_name || item.username} · ${displayStatus(item.role)}` }))
+  const employeeOptions = users.filter((item) => item.role === 'EMPLOYEE' && item.is_active !== false).map((item) => ({ value: item.id, label: `${item.first_name ? `${item.first_name} ${item.last_name || ''}`.trim() : item.username}` }))
   const statusFields = (key) => statusOptions[key].map((value) => ({ value, label: displayStatus(value) }))
   const priorityFields = priorityOptions.map((value) => ({ value, label: displayStatus(value) }))
   const projectTypeFields = [
@@ -716,10 +720,10 @@ function ResourceFields({ section, form, setForm, projects, clients, users, role
   ]
 
   if (section === 'clients') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Organization name', 'text', null, true)}{field('contact_person', 'Contact person')}{field('email', 'Email', 'email')}{field('phone', 'Phone')}{field('address', 'Address', 'textarea')}{field('description', 'Notes', 'textarea')}{editing && field('is_active', 'Account status', 'text', [{ value: true, label: 'Active' }, { value: false, label: 'Inactive' }])}</div>
-  if (section === 'join-requests') return <div className="space-y-3">{field('client', 'Company ID', 'number', null, true, 'Enter the company ID supplied by your company administrator.')}</div>
-  if (section === 'projects') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('client', 'Client', 'text', clientOptions, true)}{role === 'ADMIN' && field('project_manager', 'Project manager', 'text', users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => ({ value: item.id, label: item.first_name ? `${item.first_name} ${item.last_name}` : item.username })), true)}{field('start_date', 'Start date', 'date', null, true)}{field('deadline', 'Deadline', 'date', null, true)}{field('status', 'Status', 'text', statusFields('projects'))}{field('priority', 'Priority', 'text', priorityFields)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
-  if (section === 'tasks') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Task title', 'text', null, true)}{field('due_date', 'Due date', 'date', null, true)}{field('status', 'Status', 'text', statusFields('tasks'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('assigned_to', 'Employee (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
-  if (section === 'tickets') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Ticket title', 'text', null, true)}{field('status', 'Status', 'text', statusFields('tickets'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('assigned_to', 'Assign to (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea', null, true)}</div></div>
+  if (section === 'join-requests') return <div className="space-y-3">{field('client', 'Company', 'text', clientOptions, true, 'Choose your company from the active organization list.')}</div>
+  if (section === 'projects') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('client', 'Client', 'text', clientOptions, true)}{role === 'ADMIN' && field('project_manager', 'Project manager', 'text', users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => ({ value: item.id, label: item.first_name ? `${item.first_name} ${item.last_name}` : item.username })), true)}{field('start_date', 'Start date', 'date', null, true)}{field('deadline', 'Deadline', 'date', null, true)}{field('status', 'Status', 'text', statusFields('projects'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('total_amount', 'Project amount (NPR)', 'number', null, true, 'Set the agreed project amount. Enter 0 if this project is not billable.')}{role === 'ADMIN' && field('advance_percentage', 'Advance payment (%)', 'number', null, true, 'Percentage requested before work begins. Use a value above 0 and up to 100.') }<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
+  if (section === 'tasks') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Task title', 'text', null, true)}{field('due_date', 'Due date', 'date', null, true)}{field('status', 'Status', 'text', statusFields('tasks'))}{field('priority', 'Priority', 'text', priorityFields)}{['ADMIN', 'PROJECT_MANAGER'].includes(role) && field('assigned_to', 'Assign employee (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
+  if (section === 'tickets') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Ticket title', 'text', null, true)}{field('status', 'Status', 'text', statusFields('tickets'))}{field('priority', 'Priority', 'text', priorityFields)}{['ADMIN', 'PROJECT_MANAGER'].includes(role) && field('assigned_to', 'Assign to (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea', null, true)}</div></div>
   if (section === 'requests') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('expected_start_date', 'Expected start', 'date', null, true)}{field('expected_deadline', 'Expected deadline', 'date', null, true)}<div className="sm:col-span-2">{field('description', 'Project overview', 'textarea', null, true)}{field('requirements', 'Requirements', 'textarea')}</div></div>
   return null
 }
