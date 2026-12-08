@@ -304,6 +304,11 @@ class TicketCommentSerializer(serializers.ModelSerializer):
                 )
             })
 
+        if ticket.project.is_archived:
+            raise serializers.ValidationError({
+                'ticket': 'Comments cannot be added or changed on archived projects.'
+            })
+
         # Admin can comment on all tickets.
         if user.role == User.Role.ADMIN:
             return attrs
@@ -392,6 +397,11 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
         if ticket is None:
             raise serializers.ValidationError({
                 'ticket': 'Ticket is required.'
+            })
+
+        if ticket.project.is_archived:
+            raise serializers.ValidationError({
+                'ticket': 'Attachments cannot be added or changed on archived projects.'
             })
 
         # Existing attachment ticket cannot be changed.
