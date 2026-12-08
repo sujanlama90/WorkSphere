@@ -17,6 +17,7 @@ const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const MyTasks = lazy(() => import('./pages/employee/MyTasks'))
 const Workspace = lazy(() => import('./pages/Workspace'))
 const PaymentCenter = lazy(() => import('./pages/billing/PaymentCenter'))
+const PaymentResult = lazy(() => import('./pages/billing/PaymentResult'))
 const Deliverables = lazy(() => import('./pages/billing/Deliverables'))
 
 function App() {
@@ -24,6 +25,7 @@ function App() {
     <Suspense fallback={<div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm font-medium text-slate-500">Loading WorkSphere...</div>}>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/payment-result" element={<PaymentResult />} />
 
         <Route element={<PublicRoute />}>
           <Route path="/login" element={<Login />} />
