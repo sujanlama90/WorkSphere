@@ -30,6 +30,7 @@ const groups = [
     items: [
       { label: 'Overview', path: '/dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
       { label: 'Projects', path: '/workspace/projects', icon: FolderKanban, roles: ['ADMIN', 'EMPLOYEE', 'CLIENT'] },
+      { label: 'Archived projects', path: '/workspace/archived-projects', icon: FileArchive, roles: ['ADMIN'] },
       { label: 'My projects', path: '/manager/my-projects', icon: FolderKanban, roles: ['PROJECT_MANAGER'] },
       { label: 'Project requests', path: '/workspace/requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
       { label: 'Tasks', path: '/workspace/tasks', icon: CheckSquare, roles: ['ADMIN', 'PROJECT_MANAGER'] },
@@ -78,6 +79,7 @@ const getTitle = (pathname) => {
       clients: 'Clients',
       'join-requests': 'Company access',
       projects: 'Projects',
+      'archived-projects': 'Archived projects',
       requests: 'Project requests',
       tasks: 'Tasks',
       tickets: 'Support tickets',
