@@ -36,12 +36,17 @@ function PaymentCenter() {
     setLoading(true)
     setError('')
     try {
-      const [profileResponse, projectItems, paymentItems] = await Promise.all([
-        api.get('auth/profile/'),
+      const profileResponse = await api.get('auth/profile/')
+      const profile = profileResponse.data
+      setUser(profile)
+      if (!['ADMIN', 'PROJECT_MANAGER', 'CLIENT'].includes(profile.role)) {
+        setError('Your account does not have permission to view payment history.')
+        return
+      }
+      const [projectItems, paymentItems] = await Promise.all([
         fetchAllPages('projects/'),
         fetchAllPages('payments/history/'),
       ])
-      setUser(profileResponse.data)
       setProjects(projectItems)
       setPayments(paymentItems)
     } catch (requestError) {
