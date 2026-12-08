@@ -74,7 +74,6 @@ function Deliverables() {
       const objectUrl = URL.createObjectURL(response.data)
       const anchor = document.createElement('a')
       anchor.href = objectUrl
-      anchor.download = item.file_name || item.title || `deliverable-${item.id}`
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()
