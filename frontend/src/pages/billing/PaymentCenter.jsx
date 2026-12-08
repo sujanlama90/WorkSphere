@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
 import api from '../../api/axios'
 
-const rows = (value) => Array.isArray(value) ? value : value?.results || []
 const fetchAllPages = async (endpoint) => {
   const items = []
   let next = endpoint
