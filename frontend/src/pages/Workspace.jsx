@@ -705,6 +705,10 @@ function Workspace() {
             {projectDetails.is_archived && <DetailField label="Archived at" value={formatDate(projectDetails.archived_at)} />}
           </div>
           <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Assigned employees</p><div className="mt-2 flex flex-wrap gap-2">{(projectDetails.employees || []).length ? projectDetails.employees.map((employeeId) => { const employee = users.find((entry) => entry.id === employeeId); return <span key={employeeId} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">{employee ? ([employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.username) : `Employee #${employeeId}`}</span> }) : <p className="text-sm text-slate-500">No employees assigned yet.</p>}</div></div>
+          {(projectDetails.has_payment_records || projectDetails.has_deliverables) && <div className="flex flex-wrap gap-3 border-t border-slate-100 pt-4 text-sm font-semibold">
+            {projectDetails.has_payment_records && <Link to="/workspace/payments" className="text-blue-700 hover:underline">View payment history</Link>}
+            {projectDetails.has_deliverables && <Link to="/workspace/deliverables" className="text-blue-700 hover:underline">View deliverables</Link>}
+          </div>}
           <div className="text-xs text-slate-400">Created: {formatDate(projectDetails.created_at)} · Last updated: {formatDate(projectDetails.updated_at)}</div>
         </div>
       </Modal>}
