@@ -211,7 +211,7 @@ function AppShell() {
 
         <div className="shrink-0 border-t border-white/[0.08] p-3">
           <NavLink to="/profile" className={({ isActive }) => `mb-2 flex items-center gap-3 rounded-xl px-2.5 py-2.5 transition hover:bg-white/[0.07] ${isActive ? 'bg-white/[0.08]' : ''} ${collapsed ? 'justify-center px-0' : ''}`} title={collapsed ? 'My profile' : undefined}>
-            {user.profile_picture ? <img src={user.profile_picture} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/10" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-xs font-bold text-white">{initials(user)}</span>}
+            {(user.profile_picture_url || user.profile_picture) ? <img src={user.profile_picture_url || user.profile_picture} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-white/10" /> : <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-xs font-bold text-white">{initials(user)}</span>}
             {!collapsed && <span className="min-w-0 flex-1"><strong className="block truncate text-xs font-semibold text-white">{fullName}</strong><small className="mt-0.5 block truncate text-[10px] capitalize text-slate-400">{roleLabel}</small></span>}
             {!collapsed && <ChevronDown size={15} className="text-slate-500" />}
           </NavLink>
@@ -240,7 +240,7 @@ function AppShell() {
             </NavLink>
             <div className="hidden h-8 w-px bg-slate-200 sm:block" />
             <NavLink to="/profile" className="hidden items-center gap-2.5 rounded-xl py-1 pl-2 pr-3 transition hover:bg-slate-50 sm:flex">
-              {user.profile_picture ? <img src={user.profile_picture} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span className="grid h-8 w-8 place-items-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-700">{initials(user)}</span>}
+              {(user.profile_picture_url || user.profile_picture) ? <img src={user.profile_picture_url || user.profile_picture} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span className="grid h-8 w-8 place-items-center rounded-full bg-blue-100 text-[11px] font-bold text-blue-700">{initials(user)}</span>}
               <span className="max-w-36 text-left"><strong className="block truncate text-xs font-semibold text-slate-800">{fullName}</strong><small className="block truncate text-[10px] capitalize text-slate-400">{roleLabel}</small></span>
             </NavLink>
           </div>
