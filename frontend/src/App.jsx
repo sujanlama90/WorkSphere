@@ -17,6 +17,8 @@ const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const MyTasks = lazy(() => import('./pages/employee/MyTasks'))
 const MyProjects = lazy(() => import('./pages/projects/MyProjects'))
 const Workspace = lazy(() => import('./pages/Workspace'))
+const PaymentCenter = lazy(() => import('./pages/billing/PaymentCenter'))
+const Deliverables = lazy(() => import('./pages/billing/Deliverables'))
 
 function App() {
   return (
@@ -37,6 +39,8 @@ function App() {
             <Route path="/employee/my-tasks" element={<MyTasks />} />
             <Route path="/tasks/:id" element={<TaskDetail />} />
             <Route path="/manager/my-projects" element={<MyProjects />}/>
+            <Route path="/workspace/payments" element={<PaymentCenter />} />
+            <Route path="/workspace/deliverables" element={<Deliverables />} />
             <Route path="/workspace/:section" element={<Workspace />} />
             <Route element={<AdminRoute />}>
               <Route path="/admin/users" element={<AdminUsers />} />
