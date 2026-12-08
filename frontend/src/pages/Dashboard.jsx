@@ -18,6 +18,21 @@ import {
 import api from '../api/axios'
 
 const listData = (payload) => Array.isArray(payload) ? payload : payload?.results || []
+
+const fetchAllPages = async (endpoint) => {
+  const items = []
+  let next = endpoint
+  while (next) {
+    const response = await api.get(next)
+    if (Array.isArray(response.data)) {
+      items.push(...response.data)
+      break
+    }
+    items.push(...(response.data?.results || []))
+    next = response.data?.next || null
+  }
+  return items
+}
 const formatLabel = (value) => (value || '—').replaceAll('_', ' ')
 const formatDate = (value) => {
   if (!value) return 'No deadline'
@@ -103,15 +118,15 @@ function Dashboard() {
       setUser(profile)
       const requests = [
         api.get('dashboard/'),
-        api.get('projects/'),
+        fetchAllPages('projects/'),
       ]
-      if (profile.role !== 'CLIENT') requests.push(api.get('tasks/'))
+      if (profile.role !== 'CLIENT') requests.push(fetchAllPages('tasks/'))
       const results = await Promise.allSettled(requests)
       if (results[0].status === 'fulfilled') setStats(results[0].value.data)
       else throw results[0].reason
-      if (results[1].status === 'fulfilled') setProjects(listData(results[1].value.data))
+      if (results[1].status === 'fulfilled') setProjects(results[1].value)
       else setProjects([])
-      if (profile.role !== 'CLIENT' && results[2]?.status === 'fulfilled') setTasks(listData(results[2].value.data))
+      if (profile.role !== 'CLIENT' && results[2]?.status === 'fulfilled') setTasks(results[2].value)
       else setTasks([])
     } catch (requestError) {
       setError(requestError.response?.data?.detail || 'We could not load your dashboard. Please try again.')
