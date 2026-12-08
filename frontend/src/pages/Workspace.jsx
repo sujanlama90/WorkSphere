@@ -537,7 +537,16 @@ function Workspace() {
     }
   }
 
-  const filteredData = useMemo(() => data.filter((item) => {
+  // Keep Project Managers' workspace scoped to projects assigned to them.
+  // The API already applies this restriction; this is an additional UI-level guard.
+  const roleScopedData = useMemo(() => {
+    if (section === 'projects' && user?.role === 'PROJECT_MANAGER') {
+      return data.filter((item) => Number(item.project_manager) === Number(user.id))
+    }
+    return data
+  }, [data, section, user])
+
+  const filteredData = useMemo(() => roleScopedData.filter((item) => {
     const searchable = [
       item.name, item.title, item.description, item.client_name, item.username,
       item.company_name, item.requested_by_name, item.project_type,
@@ -548,7 +557,7 @@ function Workspace() {
       item.status === filter ||
       (filter === 'UNREAD' && !item.is_read)
     return matchesQuery && matchesFilter
-  }), [data, filter, query])
+  }), [roleScopedData, filter, query])
 
   if (!user) {
     return <LoadingState label="Loading your workspace..." />
