@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Activity,
+  BriefcaseBusiness,
   AlertCircle,
   Bell,
   CalendarDays,
   Check,
   CheckCircle2,
+  Clock3,
   Download,
   FileText,
   FolderKanban,
@@ -19,6 +21,19 @@ import {
   X,
 } from 'lucide-react'
 import api from '../api/axios'
+
+const workspaceSections = [
+  { section: 'clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { section: 'join-requests', icon: Users, roles: ['ADMIN', 'CLIENT'] },
+  { section: 'projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
+  { section: 'tasks', icon: CheckCircle2, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'tickets', icon: Ticket, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'notifications', icon: Bell, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'time', icon: Clock3, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
+  { section: 'reports', icon: FileText, roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { section: 'activity', icon: Activity, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+]
 
 const statusOptions = {
   projects: ['PLANNING', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'],
@@ -491,7 +506,7 @@ function Workspace() {
     return <LoadingState label="Loading your workspace..." />
   }
 
-  const activeSection = visibleNavigation.find((item) => item.section === section)
+  const activeSection = workspaceSections.find((item) => item.section === section && item.roles.includes(user.role))
   if (!activeSection && section !== 'reports') {
     return <div className="p-8"><p>This section is not available for your account.</p><Link className="text-blue-700" to="/dashboard">Return to dashboard</Link></div>
   }
