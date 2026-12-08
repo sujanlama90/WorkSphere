@@ -298,7 +298,7 @@ function TaskDetail() {
 
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
+            <div className="flex min-h-[40vh] items-center justify-center">
                 <RefreshCw className="animate-spin text-indigo-600" size={32} />
             </div>
         )
@@ -306,7 +306,7 @@ function TaskDetail() {
 
     if (error && !task) {
         return (
-            <div className="min-h-screen flex flex-col items-center justify-center p-6">
+            <div className="flex min-h-[40vh] flex-col items-center justify-center p-6">
                 <AlertCircle size={40} className="text-red-500 mb-4" />
                 <p className="text-slate-700 mb-4">{error}</p>
                 <button
@@ -324,8 +324,8 @@ function TaskDetail() {
     const allowedStatuses = getAllowedStatuses()
 
     return (
-        <div className="min-h-screen bg-slate-50 p-4 md:p-8">
-            <div className="max-w-5xl mx-auto">
+        <div className="mx-auto max-w-5xl space-y-6">
+            <div className="space-y-6">
 
                 <button
                     onClick={() => navigate(-1)}
