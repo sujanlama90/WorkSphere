@@ -144,7 +144,7 @@ class TicketViewSet(ModelViewSet):
             'project__client_user',
             'created_by',
             'assigned_to',
-        ).filter(project__is_archived=False)
+        ).filter(ticket__project__is_archived=False)
 
         if user.role == User.Role.ADMIN:
             return queryset.order_by('-created_at')
