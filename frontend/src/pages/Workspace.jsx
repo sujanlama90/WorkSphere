@@ -128,6 +128,7 @@ function Workspace() {
   const [joinReviewTarget, setJoinReviewTarget] = useState(null)
   const [joinReviewStatus, setJoinReviewStatus] = useState('')
   const [joinReviewFeedback, setJoinReviewFeedback] = useState('')
+  const [projectDetails, setProjectDetails] = useState(null)
 
   const loadSection = useCallback(async () => {
     if (!user) return
@@ -612,7 +613,7 @@ function Workspace() {
             <>
               {section === 'clients' && <ClientsView items={filteredData} onEdit={openForm} onDelete={removeClient} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
               {section === 'join-requests' && <JoinRequestsView items={filteredData} role={user.role} onReview={openJoinReview} />}
-              {section === 'projects' && <ProjectsView items={filteredData} clients={clients} user={user} onEdit={openForm} onDelete={deleteResource} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
+              {section === 'projects' && <ProjectsView items={filteredData} clients={clients} users={users} user={user} onViewDetails={setProjectDetails} onEdit={openForm} onDelete={deleteResource} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
               {section === 'requests' && <RequestsView items={filteredData} role={user.role} onReview={openReview} onResubmit={(item) => { setResubmitTarget(item); setResubmitText('') }} />}
               {section === 'tasks' && <TasksView items={filteredData} projects={projects} user={user} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} />}
               {section === 'tickets' && <TicketsView items={filteredData} projects={projects} role={user.role} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} onComments={openTicketComments} />}
@@ -633,6 +634,26 @@ function Workspace() {
             <button disabled={saving} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving && <RefreshCw size={15} className="animate-spin" />}{editing ? 'Save changes' : 'Create'}</button>
           </div>
         </form>
+      </Modal>}
+
+      {projectDetails && <Modal title={projectDetails.name} subtitle={`Project #${projectDetails.id} · ${displayStatus(projectDetails.status)}`} onClose={() => setProjectDetails(null)}>
+        <div className="space-y-5">
+          <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Description</p><p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-700">{projectDetails.description || 'No project description provided.'}</p></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <DetailField label="Client company" value={projectDetails.client_name || clients.find((client) => client.id === projectDetails.client)?.name} />
+            <DetailField label="Client contact" value={projectDetails.client_user_name} />
+            <DetailField label="Project manager" value={projectDetails.project_manager_name} />
+            <DetailField label="Project type" value={displayStatus(projectDetails.project_type)} />
+            <DetailField label="Status" value={displayStatus(projectDetails.status)} />
+            <DetailField label="Priority" value={displayStatus(projectDetails.priority)} />
+            <DetailField label="Start date" value={projectDetails.start_date} />
+            <DetailField label="Deadline" value={projectDetails.deadline} />
+            <DetailField label="Total amount" value={projectDetails.total_amount ? `NPR ${projectDetails.total_amount}` : 'Not set'} />
+            <DetailField label="Advance percentage" value={projectDetails.advance_percentage ? `${projectDetails.advance_percentage}%` : 'Not set'} />
+          </div>
+          <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Assigned employees</p><div className="mt-2 flex flex-wrap gap-2">{(projectDetails.employees || []).length ? projectDetails.employees.map((employeeId) => { const employee = users.find((entry) => entry.id === employeeId); return <span key={employeeId} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">{employee ? ([employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.username) : `Employee #${employeeId}`}</span> }) : <p className="text-sm text-slate-500">No employees assigned yet.</p>}</div></div>
+          <div className="text-xs text-slate-400">Created: {formatDate(projectDetails.created_at)} · Last updated: {formatDate(projectDetails.updated_at)}</div>
+        </div>
       </Modal>}
 
       {commentTicket && <Modal title={commentTicket.title} subtitle={`Ticket #${commentTicket.id} · ${displayStatus(commentTicket.status)}`} onClose={() => setCommentTicket(null)}>
@@ -699,12 +720,12 @@ function ClientsView({ items, onEdit, onDelete, canManage, canDelete }) {
   </article>)}<EmptyState show={!items.length} title="No clients found" body="Create a client to start organizing projects by organization." /></div>
 }
 
-function ProjectsView({ items, clients, user, onEdit, onDelete, canManage, canDelete }) {
+function ProjectsView({ items, clients, users, user, onViewDetails, onEdit, onDelete, canManage, canDelete }) {
   return <div className="grid gap-4 xl:grid-cols-2">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-violet-50 text-violet-700"><FolderKanban size={20} /></span><div><h3 className="font-bold">{item.name}</h3><p className="text-xs text-slate-500">{item.client_name || clients.find((client) => client.id === item.client)?.name || `Client #${item.client}`}{item.project_type && ` · ${displayStatus(item.project_type)}`}</p></div></div><StatusPill value={item.status} /></div>
     <p className="mt-4 line-clamp-2 text-sm leading-6 text-slate-600">{item.description || 'No project description provided.'}</p>
     <div className="mt-5 grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-4 text-xs"><div><span className="text-slate-400">Project manager</span><strong className="mt-1 block text-slate-700">{item.project_manager_name || 'Assigned manager'}</strong></div><div><span className="text-slate-400">Client contact</span><strong className="mt-1 block text-slate-700">{item.client_user_name || 'Not specified'}</strong></div><div><span className="text-slate-400">Priority</span><strong className="mt-1 block text-slate-700">{displayStatus(item.priority)}</strong></div><div><span className="text-slate-400">Start date</span><strong className="mt-1 block text-slate-700">{item.start_date || '—'}</strong></div><div><span className="text-slate-400">Deadline</span><strong className="mt-1 block text-slate-700">{item.deadline || '—'}</strong></div></div>
-    {canManage && <div className="mt-4 flex gap-2"><button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-50">Edit project</button>{canDelete && <button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Delete project</button>}</div>}
+    <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">{user.role === 'ADMIN' && <button onClick={() => onViewDetails(item)} className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100">View details</button>}{canManage && <button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold hover:bg-slate-50">Edit project</button>}{canDelete && <button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Delete project</button>}</div>
     {user.role === 'CLIENT' && <p className="mt-4 text-xs text-slate-400">Project #{item.id}</p>}
   </article>)}<EmptyState show={!items.length} title="No projects yet" body="Projects available to your account will appear here." /></div>
 }
@@ -812,6 +833,10 @@ function ResourceFields({ section, form, setForm, projects, clients, users, role
   if (section === 'tickets') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Ticket title', 'text', null, true)}{field('status', 'Status', 'text', statusFields('tickets'))}{field('priority', 'Priority', 'text', priorityFields)}{['ADMIN', 'PROJECT_MANAGER'].includes(role) && field('assigned_to', 'Assign to (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea', null, true)}</div></div>
   if (section === 'requests') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('expected_start_date', 'Expected start', 'date', null, true)}{field('expected_deadline', 'Expected deadline', 'date', null, true)}<div className="sm:col-span-2">{field('description', 'Project overview', 'textarea', null, true)}{field('requirements', 'Requirements', 'textarea')}</div></div>
   return null
+}
+
+function DetailField({ label, value }) {
+  return <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p><p className="mt-1 text-sm font-medium text-slate-700">{value || '—'}</p></div>
 }
 
 function StatusPill({ value }) {
