@@ -87,8 +87,10 @@ function TaskDetail() {
         try {
             const response = await api.get('auth/profile/')
             setUser(response.data)
+            return response.data
         } catch (err) {
             console.error('Profile loading failed:', err)
+            return null
         }
     }, [])
 
@@ -113,13 +115,23 @@ function TaskDetail() {
         }
     }, [id])
 
-    const fetchTaskExtras = useCallback(async () => {
+    const fetchTaskExtras = useCallback(async (role) => {
         try {
+            const activityRequest = api.get('tasks/activities/', { params: { task: id } })
+            // Task attachments are intentionally unavailable to Client users
+            // in the API, so do not request them or show a misleading error.
+            const attachmentRequest = role === 'CLIENT'
+                ? Promise.resolve(null)
+                : api.get('tasks/attachments/', { params: { task: id } })
             const [attachmentResponse, activityResponse] = await Promise.all([
-                api.get('tasks/attachments/', { params: { task: id } }),
-                api.get('tasks/activities/', { params: { task: id } })
+                attachmentRequest,
+                activityRequest,
             ])
-            setAttachments(attachmentResponse.data.results || attachmentResponse.data)
+            setAttachments(
+                attachmentResponse
+                    ? (attachmentResponse.data.results || attachmentResponse.data)
+                    : []
+            )
             setActivities(activityResponse.data.results || activityResponse.data)
             setAttachmentError('')
         } catch (err) {
@@ -132,12 +144,12 @@ function TaskDetail() {
 
     useEffect(() => {
         let active = true
-        Promise.resolve().then(() => {
+        Promise.resolve().then(async () => {
             if (!active) return
             fetchTask()
-            fetchProfile()
             fetchComments()
-            fetchTaskExtras()
+            const profile = await fetchProfile()
+            if (active) await fetchTaskExtras(profile?.role)
         })
         return () => { active = false }
     }, [fetchComments, fetchProfile, fetchTask, fetchTaskExtras])
@@ -442,6 +454,7 @@ function TaskDetail() {
                 </div>
 
                 <section className="mt-8 grid gap-6 lg:grid-cols-2">
+                    {user && user.role !== 'CLIENT' && (
                     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                         <div className="flex items-center gap-3">
                             <span className="rounded-xl bg-blue-50 p-3 text-blue-700"><Paperclip size={20} /></span>
@@ -468,6 +481,7 @@ function TaskDetail() {
                             </button>
                         </form>
                     </div>
+                    )}
 
                     <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                         <div className="flex items-center gap-3">
