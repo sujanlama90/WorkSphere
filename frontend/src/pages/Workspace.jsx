@@ -597,6 +597,8 @@ function Workspace() {
             </div>
             {['clients', 'join-requests', 'projects', 'requests', 'tasks', 'tickets', 'notifications', 'activity'].includes(section) && (
               <div className="flex flex-wrap gap-2">
+                <button onClick={loadSection} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+                {canCreate && <button onClick={() => openForm()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={15} />{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</button>}
                 <label className="relative">
                   <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search..." className="h-10 w-52 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10" />
