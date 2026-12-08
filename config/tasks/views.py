@@ -1,9 +1,13 @@
 
+import os
+
 from django.db import transaction
+from django.http import FileResponse
 
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.filters import SearchFilter, OrderingFilter
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import ValidationError, NotFound
+from rest_framework.decorators import action
 
 from django_filters.rest_framework import DjangoFilterBackend
 
@@ -604,6 +608,28 @@ class TaskAttachmentViewSet(ModelViewSet):
 
         # Client cannot access Task Attachments.
         return queryset.none()
+
+    @action(detail=True, methods=['get'], url_path='download')
+    def download(self, request, pk=None):
+        attachment = self.get_object()
+
+        if not attachment.file:
+            raise NotFound('Task attachment file not found.')
+
+        try:
+            file_handle = attachment.file.open('rb')
+        except (FileNotFoundError, OSError, ValueError):
+            raise NotFound('Task attachment file is unavailable.')
+
+        filename = os.path.basename(attachment.file.name)
+        response = FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=filename,
+        )
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
 
     def perform_create(self, serializer):
 
