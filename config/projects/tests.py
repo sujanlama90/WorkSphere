@@ -1518,3 +1518,92 @@ class ProjectRequestAPITestCase(APITestCase):
             response.status_code,
             status.HTTP_404_NOT_FOUND
         )
+
+    def test_client_can_cancel_pending_project_request(self):
+        project_request = self.create_project_request()
+        cancel_url = reverse(
+            'project-requests-cancel',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+        response = self.client.post(cancel_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        project_request.refresh_from_db()
+        self.assertEqual(project_request.status, ProjectRequest.Status.CANCELLED)
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.admin,
+            title="Project Request Cancelled"
+        ).exists())
+        self.assertTrue(Notification.objects.filter(
+            recipient=self.client_user,
+            title="Project Request Cancelled"
+        ).exists())
+        self.assertTrue(AuditLog.objects.filter(
+            user=self.client_user,
+            model_name='ProjectRequest',
+            object_id=str(project_request.id),
+            action='UPDATE'
+        ).exists())
+
+    def test_client_can_cancel_request_needing_information(self):
+        project_request = self.create_project_request()
+        project_request.status = ProjectRequest.Status.NEEDS_INFORMATION
+        project_request.save(update_fields=["status"])
+        cancel_url = reverse(
+            'project-requests-cancel',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+        response = self.client.post(cancel_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        project_request.refresh_from_db()
+        self.assertEqual(project_request.status, ProjectRequest.Status.CANCELLED)
+
+    def test_client_cannot_cancel_approved_project_request(self):
+        project_request = self.create_project_request()
+        project_request.status = ProjectRequest.Status.APPROVED
+        project_request.save(update_fields=["status"])
+        cancel_url = reverse(
+            'project-requests-cancel',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+        response = self.client.post(cancel_url)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        project_request.refresh_from_db()
+        self.assertEqual(project_request.status, ProjectRequest.Status.APPROVED)
+
+    def test_client_cannot_cancel_another_users_request(self):
+        project_request = self.create_project_request()
+        cancel_url = reverse(
+            'project-requests-cancel',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.other_client_user)
+        response = self.client.post(cancel_url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        project_request.refresh_from_db()
+        self.assertEqual(project_request.status, ProjectRequest.Status.PENDING)
+
+    def test_admin_cannot_cancel_client_project_request(self):
+        project_request = self.create_project_request()
+        cancel_url = reverse(
+            'project-requests-cancel',
+            kwargs={'pk': project_request.id}
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.post(cancel_url)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        project_request.refresh_from_db()
+        self.assertEqual(project_request.status, ProjectRequest.Status.PENDING)
+
