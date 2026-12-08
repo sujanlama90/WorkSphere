@@ -748,6 +748,7 @@ function MyProjects() {
                     </section>
                 </div>
             )}
+        </>
     )
 }
 
