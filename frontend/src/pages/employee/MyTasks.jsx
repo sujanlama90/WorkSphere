@@ -17,6 +17,21 @@ import {
 
 import api from '../../api/axios'
 
+const fetchAllPages = async (endpoint) => {
+    const items = []
+    let next = endpoint
+    while (next) {
+        const response = await api.get(next)
+        if (Array.isArray(response.data)) {
+            items.push(...response.data)
+            break
+        }
+        items.push(...(response.data?.results || []))
+        next = response.data?.next || null
+    }
+    return items
+}
+
 const statusStyles = {
     TODO: 'bg-slate-100 text-slate-700',
     IN_PROGRESS: 'bg-blue-100 text-blue-700',
@@ -55,10 +70,7 @@ function MyTasks() {
         setError('')
 
         try {
-            const response = await api.get('tasks/')
-            const data = response.data
-
-            setTasks(Array.isArray(data) ? data : data.results || [])
+            setTasks(await fetchAllPages('tasks/'))
         } catch (err) {
             if (err.response?.status === 401) {
                 setError('Your session has expired. Please login again.')
