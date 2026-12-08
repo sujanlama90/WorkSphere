@@ -109,8 +109,8 @@ function Workspace() {
         projects: 'projects/',
         requests: 'projects/requests/',
         tasks: 'tasks/',
-        tickets: 'tickets/tickets/',
-        notifications: 'notifications/notifications/',
+        tickets: 'tickets/',
+        notifications: 'notifications/',
         time: 'time-tracking/history/',
         activity: 'audit-logs/',
       }
@@ -209,7 +209,7 @@ function Workspace() {
         'join-requests': 'clients/join-requests/',
         projects: 'projects/',
         tasks: 'tasks/',
-        tickets: 'tickets/tickets/',
+        tickets: 'tickets/',
         requests: 'projects/requests/',
       }[section]
       const payload = { ...form }
@@ -260,7 +260,7 @@ function Workspace() {
     const endpoints = {
       projects: 'projects/',
       tasks: 'tasks/',
-      tickets: 'tickets/tickets/',
+      tickets: 'tickets/',
     }
     if (!window.confirm(`Delete "${item.name || item.title}"? This cannot be undone.`)) return
     try {
@@ -273,7 +273,7 @@ function Workspace() {
   }
 
   const updateStatus = async (item, value) => {
-    const endpoint = section === 'tickets' ? 'tickets/tickets/' : 'tasks/'
+    const endpoint = section === 'tickets' ? 'tickets/' : 'tasks/'
     setError('')
     try {
       const response = await api.patch(`${endpoint}${item.id}/`, { status: value })
