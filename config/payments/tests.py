@@ -1013,9 +1013,9 @@ class MockPaymentVerificationTests(APITestCase):
     @patch("payments.views.generate_esewa_signature", return_value="test-signature")
     @override_settings(DEBUG=True, ENABLE_MOCK_PAYMENTS=True)
     def test_client_can_create_mock_advance_payment_without_redirect(self, mock_signature):
-        self.authenticate(self.client_user)
+        self.client.force_authenticate(user=self.client_user)
         response = self.client.post(
-            self.url,
+            reverse("initiate-esewa-payment"),
             {
                 "project": self.project.id,
                 "payment_type": "ADVANCE",
