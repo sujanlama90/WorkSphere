@@ -637,10 +637,14 @@ function MyProjects() {
                                                                                 className="rounded-xl border border-slate-200 bg-white p-4"
                                                                             >
                                                                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                                                                    <p className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-                                                                                        <User size={15} className="text-indigo-500" />
-                                                                                        {comment.user || 'User'}
-                                                                                    </p>
+                                                                                    <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                                                                                        {comment.user_profile_picture_url ? (
+                                                                                            <img src={comment.user_profile_picture_url} alt="" className="h-8 w-8 rounded-full object-cover" />
+                                                                                        ) : (
+                                                                                            <span className="grid h-8 w-8 place-items-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">{comment.user?.charAt(0)?.toUpperCase() || 'U'}</span>
+                                                                                        )}
+                                                                                        <span>{comment.user || 'User'}</span>
+                                                                                    </div>
 
                                                                                     <span className="text-xs text-slate-400">
                                                                                         {comment.created_at
