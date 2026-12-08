@@ -16,6 +16,7 @@ import {
   FolderKanban,
   LayoutDashboard,
   LogOut,
+  LockKeyhole,
   Menu,
   ShieldCheck,
   Ticket,
@@ -48,6 +49,7 @@ const groups = [
       { label: 'Clients', path: '/workspace/clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
       { label: 'Company access', path: '/workspace/join-requests', icon: ShieldCheck, roles: ['ADMIN', 'CLIENT'] },
       { label: 'User management', path: '/admin/users', icon: Users, roles: ['ADMIN'] },
+      { label: 'Change password', path: '/change-password', icon: LockKeyhole, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
     ],
   },
   {
