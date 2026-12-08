@@ -124,7 +124,9 @@ function Dashboard() {
     loadDashboard()
   }, [loadDashboard])
 
-  const copy = roleCopy[user?.role] || roleCopy.CLIENT
+  const copy = user?.role === 'CLIENT' && !user.client
+    ? { title: 'Join your company workspace', description: 'Request access to your organization to start following projects and working with your team.', primary: 'Request company access', path: '/workspace/join-requests' }
+    : roleCopy[user?.role] || roleCopy.CLIENT
   const metrics = useMemo(() => metricConfig.filter((metric) => metric.roles.includes(user?.role)), [user])
   const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || 'there'
   const recentProjects = projects.slice(0, 4)
@@ -192,6 +194,10 @@ function Dashboard() {
           { label: 'My projects', detail: 'See your project teams', path: '/workspace/projects', icon: FolderKanban },
           { label: 'Time tracking', detail: 'Record your working time', path: '/workspace/time', icon: Clock3 },
           { label: 'Notifications', detail: 'Catch up on updates', path: '/workspace/notifications', icon: Ticket },
+        ] : user?.role === 'CLIENT' && !user.client ? [
+          { label: 'Request company access', detail: 'Join your organization workspace', path: '/workspace/join-requests', icon: Users },
+          { label: 'Notifications', detail: 'Read account updates', path: '/workspace/notifications', icon: Ticket },
+          { label: 'My profile', detail: 'Update your account details', path: '/profile', icon: BriefcaseBusiness },
         ] : [
           { label: 'My projects', detail: 'Track delivery progress', path: '/workspace/projects', icon: FolderKanban },
           { label: 'New project request', detail: 'Share a new project brief', path: '/workspace/requests', icon: Plus },
