@@ -210,6 +210,43 @@ function Workspace() {
     return () => { active = false }
   }, [loadSection, user])
 
+  // Keep notifications fresh while the page is open, and refresh when the
+  // user returns to the tab. Background refreshes do not trigger the page loader.
+  useEffect(() => {
+    if (!user || section !== 'notifications') return undefined
+    let active = true
+    let inFlight = false
+
+    const refreshNotifications = async () => {
+      if (!active || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      try {
+        const response = await api.get('notifications/notifications/')
+        if (active) setData(listData(response.data))
+      } catch {
+        // Keep the last successfully loaded notifications if a background
+        // refresh temporarily fails.
+      } finally {
+        inFlight = false
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshNotifications()
+    }
+
+    window.addEventListener('focus', refreshNotifications)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    const intervalId = window.setInterval(refreshNotifications, 20000)
+
+    return () => {
+      active = false
+      window.removeEventListener('focus', refreshNotifications)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.clearInterval(intervalId)
+    }
+  }, [section, user])
+
   const openForm = (item = null) => {
     setEditing(item)
     setNotice('')
@@ -710,7 +747,12 @@ function TicketsView({ items, projects, role, onEdit, onDelete, onStatus, onComm
 }
 
 function NotificationsView({ items, onRead }) {
-  return <div className="space-y-3">{items.map((item) => <article key={item.id} className={`flex gap-4 rounded-2xl border p-4 ${item.is_read ? 'border-slate-200 bg-white' : 'border-blue-100 bg-blue-50/60'}`}><span className={`mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${item.is_read ? 'bg-slate-100 text-slate-500' : 'bg-blue-100 text-blue-700'}`}><Bell size={17} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.title}</h3><StatusPill value={item.notification_type} /></div><p className="mt-1 text-sm leading-6 text-slate-600">{item.message}</p><p className="mt-2 text-xs text-slate-400">{item.actor ? `From ${item.actor} · ` : ''}{formatDate(item.created_at)}</p></div>{!item.is_read && <button onClick={() => onRead(item)} className="self-start rounded-lg p-2 text-blue-700 hover:bg-blue-100" title="Mark as read"><Check size={17} /></button>}</article>)}<EmptyState show={!items.length} title="You're all caught up" body="New workspace updates will appear here." /></div>
+  return <div className="space-y-3">{items.map((item) => {
+    const actorLabel = typeof item.actor === 'string'
+      ? item.actor
+      : item.actor?.full_name || item.actor?.username || item.actor?.name || item.actor_display || 'System'
+    return <article key={item.id} className={`flex gap-4 rounded-2xl border p-4 ${item.is_read ? 'border-slate-200 bg-white' : 'border-blue-100 bg-blue-50/60'}`}><span className={`mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${item.is_read ? 'bg-slate-100 text-slate-500' : 'bg-blue-100 text-blue-700'}`}><Bell size={17} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.title || 'Workspace update'}</h3><StatusPill value={item.notification_type || 'UPDATE'} /></div><p className="mt-1 text-sm leading-6 text-slate-600">{item.message}</p><p className="mt-2 text-xs text-slate-400">From {actorLabel} · {formatDate(item.created_at)}</p></div>{!item.is_read && <button onClick={() => onRead(item)} className="self-start rounded-lg p-2 text-blue-700 hover:bg-blue-100" title="Mark as read"><Check size={17} /></button>}</article>
+  })}<EmptyState show={!items.length} title="You're all caught up" body="New workspace updates will appear here." /></div>
 }
 
 function TimeView({ items, tasks, activeTimer, form, setForm, onStart, onStop }) {
@@ -761,7 +803,7 @@ function ResourceFields({ section, form, setForm, projects, clients, users, role
 function StatusPill({ value }) {
   const normalized = value || 'UNKNOWN'
   const color = ['COMPLETED', 'RESOLVED', 'APPROVED', 'ACTIVE', 'LOW'].includes(normalized) ? 'bg-emerald-50 text-emerald-700' :
-    ['IN_PROGRESS', 'PLANNING', 'PENDING', 'MEDIUM', 'PROJECT'].includes(normalized) ? 'bg-blue-50 text-blue-700' :
+    ['IN_PROGRESS', 'PLANNING', 'PENDING', 'MEDIUM', 'PROJECT', 'UPDATE'].includes(normalized) ? 'bg-blue-50 text-blue-700' :
       ['URGENT', 'REJECTED', 'CANCELLED', 'INACTIVE'].includes(normalized) ? 'bg-red-50 text-red-700' :
         ['HIGH', 'NEEDS_INFORMATION', 'IN_REVIEW', 'ON_HOLD'].includes(normalized) ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${color}`}>{displayStatus(normalized)}</span>
