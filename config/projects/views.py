@@ -218,6 +218,33 @@ class ProjectViewSet(ModelViewSet):
                     )
                 })
 
+        # --------------------------------------------------
+        # PAYMENT VERIFICATION BEFORE PROJECT COMPLETION
+        # --------------------------------------------------
+
+        if (
+            old_status != Project.Status.COMPLETED
+            and new_status == Project.Status.COMPLETED
+        ):
+
+            has_verified_payment = Payment.objects.filter(
+                project=project,
+                status=Payment.PaymentStatus.PAID,
+                payment_type__in=[
+                    Payment.PaymentType.ADVANCE,
+                    Payment.PaymentType.FULL,
+                ]
+            ).exists()
+
+            if not has_verified_payment:
+                raise ValidationError({
+                    "status": (
+                        "Project cannot be completed because no "
+                        "verified Advance or Full Payment has been "
+                        "received from the client."
+                    )
+                })
+
         # Save employee IDs before updating the project.
         old_employee_ids = set(
             project.employees.values_list('id', flat=True)
