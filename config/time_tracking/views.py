@@ -206,13 +206,15 @@ class TimeHistoryView(generics.ListAPIView):
         elif user.role == 'PROJECT_MANAGER':
 
             return queryset.filter(
-                task__project__project_manager=user
+                task__project__project_manager=user,
+                task__project__is_archived=False
             ).order_by('-start_time')
 
         elif user.role == 'EMPLOYEE':
 
             return queryset.filter(
-                user=user
+                user=user,
+                task__project__is_archived=False
             ).order_by('-start_time')
 
         return queryset.none()
