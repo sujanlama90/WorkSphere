@@ -41,6 +41,12 @@ class StartTimerView(APIView):
 
         user = request.user
 
+        if task.project.is_archived:
+            return Response(
+                {'error': 'Timers cannot be started for an archived project.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         # Only employees execute assigned tasks and track their work time.
         # Project Managers and Admins monitor time entries; they do not
         # create employee work-time records.
