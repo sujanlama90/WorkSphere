@@ -30,7 +30,8 @@ class ProjectReportExportView(APIView):
         elif user.role == 'PROJECT_MANAGER':
 
             projects = Project.objects.filter(
-                project_manager=user
+                project_manager=user,
+                is_archived=False
             ).select_related(
                 'client',
                 'project_manager'
@@ -115,7 +116,8 @@ class TaskReportExportView(APIView):
         elif user.role == 'PROJECT_MANAGER':
 
             tasks = Task.objects.filter(
-                project__project_manager=user
+                project__project_manager=user,
+                project__is_archived=False
             ).select_related(
                 'project',
                 'assigned_to',
