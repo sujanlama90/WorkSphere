@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, FileArchive, FileText, Plus, RefreshCw, ShieldCheck, UploadCloud } from 'lucide-react'
 import api from '../../api/axios'
 
-const rows = (value) => Array.isArray(value) ? value : value?.results || []
 const fetchAllPages = async (endpoint) => {
   const items = []
   let next = endpoint
