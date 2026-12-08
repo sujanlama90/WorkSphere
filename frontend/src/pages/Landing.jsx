@@ -98,7 +98,7 @@ function Landing() {
   }, [navigate])
 
   return (
-    <div className="min-h-screen overflow-hidden bg-[#f7f8fa] text-slate-950">
+    <div className="ws-landing min-h-screen overflow-hidden bg-[#f7f8fa] text-slate-950">
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/90 backdrop-blur-xl">
         <nav className="mx-auto flex h-[76px] max-w-7xl items-center justify-between px-5 sm:px-8">
           <Link to="/" className="flex items-center gap-3" aria-label="WorkSphere home">
