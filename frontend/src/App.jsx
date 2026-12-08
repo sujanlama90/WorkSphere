@@ -15,7 +15,6 @@ const TaskDetail = lazy(() => import('./pages/tasks/TaskDetail'))
 const ChangePassword = lazy(() => import('./pages/ChangePassword'))
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'))
 const MyTasks = lazy(() => import('./pages/employee/MyTasks'))
-const MyProjects = lazy(() => import('./pages/projects/MyProjects'))
 const Workspace = lazy(() => import('./pages/Workspace'))
 const PaymentCenter = lazy(() => import('./pages/billing/PaymentCenter'))
 const Deliverables = lazy(() => import('./pages/billing/Deliverables'))
@@ -38,7 +37,7 @@ function App() {
             <Route path="/change-password" element={<ChangePassword />} />
             <Route path="/employee/my-tasks" element={<MyTasks />} />
             <Route path="/tasks/:id" element={<TaskDetail />} />
-            <Route path="/manager/my-projects" element={<MyProjects />}/>
+            <Route path="/manager/my-projects" element={<Navigate to="/workspace/projects" replace />} />
             <Route path="/workspace/payments" element={<PaymentCenter />} />
             <Route path="/workspace/deliverables" element={<Deliverables />} />
             <Route path="/workspace/:section" element={<Workspace />} />
