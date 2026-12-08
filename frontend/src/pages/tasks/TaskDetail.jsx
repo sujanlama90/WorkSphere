@@ -596,9 +596,13 @@ function TaskDetail() {
                                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
 
                                             <div className="flex items-center gap-2">
-                                                <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
-                                                    {comment.user?.charAt(0)?.toUpperCase() || 'U'}
-                                                </div>
+                                                {comment.user_profile_picture_url ? (
+                                                    <img src={comment.user_profile_picture_url} alt="" className="h-9 w-9 rounded-full object-cover ring-2 ring-white" />
+                                                ) : (
+                                                    <div className="w-9 h-9 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold">
+                                                        {comment.user?.charAt(0)?.toUpperCase() || 'U'}
+                                                    </div>
+                                                )}
 
                                                 <div>
                                                     <p className="text-sm font-bold text-slate-800">
