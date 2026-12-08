@@ -88,13 +88,16 @@ class DashboardView(APIView):
         # Client Dashboard
         elif user.role == 'CLIENT':
 
+            # Client users only see metrics for projects explicitly
+            # assigned to their own account, even when colleagues belong
+            # to the same client company.
             projects = Project.objects.filter(
-                client=user.client,
+                client_user=user,
                 is_archived=False
             )
 
             tasks = Task.objects.filter(
-                project__client=user.client,
+                project__client_user=user,
                 project__is_archived=False
             )
 
