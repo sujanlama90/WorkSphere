@@ -24,6 +24,7 @@ class ProjectSerializer(serializers.ModelSerializer):
     client_name = serializers.SerializerMethodField()
     project_manager_name = serializers.SerializerMethodField()
     client_user_name = serializers.SerializerMethodField()
+    has_payment_records = serializers.SerializerMethodField()
 
     class Meta:
         model = Project
@@ -49,6 +50,7 @@ class ProjectSerializer(serializers.ModelSerializer):
             'is_archived',
             'archived_at',
             'archived_by',
+            'has_payment_records',
             'created_at',
             'updated_at',
         ]
@@ -112,6 +114,9 @@ class ProjectSerializer(serializers.ModelSerializer):
     # --------------------------------------------------
     # DISPLAY METHODS
     # --------------------------------------------------
+
+    def get_has_payment_records(self, obj):
+        return obj.payments.exists()
 
     def get_client_name(self, obj):
 
