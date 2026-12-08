@@ -39,6 +39,7 @@ function App() {
             <Route path="/profile" element={<Profile />} />
             <Route path="/change-password" element={<ChangePassword />} />
             <Route path="/employee/my-tasks" element={<MyTasks />} />
+            <Route path="/client/my-tasks" element={<MyTasks />} />
             <Route path="/tasks/:id" element={<TaskDetail />} />
             <Route path="/manager/my-projects" element={<MyProjects />}/>
             <Route path="/workspace/payments" element={<PaymentCenter />} />
