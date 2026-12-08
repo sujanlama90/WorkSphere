@@ -109,8 +109,8 @@ function Workspace() {
         projects: 'projects/',
         requests: 'projects/requests/',
         tasks: 'tasks/',
-        tickets: 'tickets/',
-        notifications: 'notifications/',
+        tickets: 'tickets/tickets/',
+        notifications: 'notifications/notifications/',
         time: 'time-tracking/history/',
         activity: 'audit-logs/',
       }
@@ -209,7 +209,7 @@ function Workspace() {
         'join-requests': 'clients/join-requests/',
         projects: 'projects/',
         tasks: 'tasks/',
-        tickets: 'tickets/',
+        tickets: 'tickets/tickets/',
         requests: 'projects/requests/',
       }[section]
       const payload = { ...form }
@@ -260,7 +260,7 @@ function Workspace() {
     const endpoints = {
       projects: 'projects/',
       tasks: 'tasks/',
-      tickets: 'tickets/',
+      tickets: 'tickets/tickets/',
     }
     if (!window.confirm(`Delete "${item.name || item.title}"? This cannot be undone.`)) return
     try {
@@ -273,7 +273,7 @@ function Workspace() {
   }
 
   const updateStatus = async (item, value) => {
-    const endpoint = section === 'tickets' ? 'tickets/' : 'tasks/'
+    const endpoint = section === 'tickets' ? 'tickets/tickets/' : 'tasks/'
     setError('')
     try {
       const response = await api.patch(`${endpoint}${item.id}/`, { status: value })
@@ -501,6 +501,26 @@ function Workspace() {
   return (
     <div className="space-y-6">
       <main className="mx-auto max-w-[1440px] space-y-6">
+
+          <section className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-700"><PageIcon size={14} />{displayStatus(user.role)}</div>
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{sectionTitles[section] || 'Reports'}</h2>
+              <p className="mt-1 text-sm text-slate-500">{getSectionDescription(section, user.role)}</p>
+            </div>
+            {['clients', 'join-requests', 'projects', 'requests', 'tasks', 'tickets', 'notifications', 'activity'].includes(section) && (
+              <div className="flex flex-wrap gap-2">
+                <button onClick={loadSection} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+                {canCreate && <button onClick={() => openForm()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={15} />{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</button>}
+                <label className="relative">
+                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search..." className="h-10 w-52 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10" />
+                </label>
+                {statusOptions[section] ? <select value={filter} onChange={(event) => setFilter(event.target.value)} className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500"><option value="ALL">All statuses</option>{statusOptions[section].map((status) => <option key={status} value={status}>{displayStatus(status)}</option>)}</select> : section === 'notifications' ? <select value={filter} onChange={(event) => setFilter(event.target.value)} className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="ALL">All notifications</option><option value="UNREAD">Unread only</option></select> : null}
+              </div>
+            )}
+          </section>
+
           {notice && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><CheckCircle2 size={17} />{notice}<button className="ml-auto" onClick={() => setNotice('')} aria-label="Dismiss"><X size={16} /></button></div>}
           {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertCircle size={17} className="mt-0.5 shrink-0" /><span>{error}</span><button className="ml-auto" onClick={() => setError('')} aria-label="Dismiss"><X size={16} /></button></div>}
 
@@ -653,8 +673,6 @@ function TimeView({ items, tasks, activeTimer, form, setForm, onStart, onStop })
   const availableTasks = tasks.filter((task, index, list) => list.findIndex((entry) => entry.id === task.id) === index)
   return <div className="space-y-5">
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">Current session</p><h3 className="mt-1 text-lg font-bold">{activeTimer ? `Tracking task #${activeTimer.task}` : 'No timer running'}</h3><p className="mt-1 text-sm text-slate-500">{activeTimer ? `Started ${formatDate(activeTimer.start_time)}` : 'Choose a task to start recording time.'}</p></div>{activeTimer ? <button onClick={onStop} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">Stop timer</button> : <form onSubmit={onStart} className="flex flex-wrap gap-2"><select required value={form.task || ''} onChange={(event) => setForm((value) => ({ ...value, task: event.target.value }))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"><option value="">Select task</option>{availableTasks.map((task) => <option key={task.id} value={task.id}>{task.title || `Task #${task.id}`}</option>)}</select><input value={form.description || ''} onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))} placeholder="What are you working on?" className="w-52 rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /><button className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">Start timer</button></form>}</div></section>
-                <button onClick={loadSection} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
-                {canCreate && <button onClick={() => openForm()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={15} />{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</button>}
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-100 px-5 py-4"><h3 className="font-bold">Time history</h3></div>{items.length ? <div className="divide-y divide-slate-100">{items.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><p className="font-semibold">Task #{item.task}</p><p className="mt-1 text-xs text-slate-500">{item.description || 'No description'} · {formatDate(item.start_time)}</p></div><div className="text-right"><p className="text-sm font-bold">{item.duration || (item.end_time ? 'Saved' : 'Running')}</p><p className="text-xs text-slate-400">{item.end_time ? 'Completed' : 'In progress'}</p></div></div>)}</div> : <EmptyState title="No time entries yet" body="Start a timer to record your first work session." />}</section>
   </div>
 }
