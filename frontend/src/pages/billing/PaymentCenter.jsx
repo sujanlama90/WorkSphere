@@ -31,10 +31,12 @@ function PaymentCenter() {
   const [loading, setLoading] = useState(true)
   const [paying, setPaying] = useState(null)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
+    setNotice('')
     try {
       const profileResponse = await api.get('auth/profile/')
       const profile = profileResponse.data
@@ -69,13 +71,15 @@ function PaymentCenter() {
   const verifyPayment = async (paymentId) => {
     setPaying(`verify-${paymentId}`)
     setError('')
+    setNotice('')
     try {
       const response = await api.post(`payments/${paymentId}/verify/`)
       await load()
-      if (response.data?.message) setError(response.data.message)
+      if (response.data?.message) setNotice(response.data.message)
     } catch (requestError) {
-      setError(requestError.response?.data?.error || requestError.response?.data?.detail || 'Unable to check payment status. Please try again.')
+      const message = requestError.response?.data?.error || requestError.response?.data?.detail || 'Unable to check payment status. Please try again.'
       await load()
+      setError(message)
     } finally {
       setPaying(null)
     }
@@ -116,6 +120,7 @@ function PaymentCenter() {
       </section>
 
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+      {notice && <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">{notice}</div>}
 
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold text-slate-500">Verified payments</p><p className="mt-2 text-2xl font-bold text-slate-950">{money(payments.filter((item) => item.status === 'PAID').reduce((sum, item) => sum + Number(item.amount), 0))}</p></article>
