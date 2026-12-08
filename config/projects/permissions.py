@@ -59,7 +59,7 @@ class ProjectRequestPermission(BasePermission):
             if request.method in SAFE_METHODS:
                 return True
 
-            return view.action in ["create", "resubmit"]
+            return view.action in ["create", "resubmit", "cancel"]
 
         return False
 
