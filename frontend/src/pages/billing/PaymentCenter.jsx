@@ -51,7 +51,7 @@ function PaymentCenter() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { Promise.resolve().then(load) }, [load])
 
   const summaries = useMemo(() => projects.map((project) => {
     const projectPayments = payments.filter((payment) => payment.project === project.id)
