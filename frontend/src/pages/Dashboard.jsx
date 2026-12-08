@@ -38,8 +38,11 @@ const metricConfig = [
   { key: 'total_projects', label: 'Total projects', icon: FolderKanban, color: 'blue', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
   { key: 'active_projects', label: 'Active projects', icon: TrendingUp, color: 'violet', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
   { key: 'total_tasks', label: 'Total tasks', icon: CheckCircle2, color: 'emerald', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { key: 'pending_tasks', label: 'Pending tasks', icon: Clock3, color: 'amber', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
   { key: 'overdue_tasks', label: 'Overdue tasks', icon: CalendarClock, color: 'rose', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
   { key: 'total_clients', label: 'Client organizations', icon: Users, color: 'amber', roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { key: 'total_employees', label: 'Active employees', icon: Users, color: 'violet', roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { key: 'total_project_managers', label: 'Project managers', icon: BriefcaseBusiness, color: 'cyan', roles: ['ADMIN'] },
   { key: 'completed_projects', label: 'Completed projects', icon: BriefcaseBusiness, color: 'cyan', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
 ]
 
