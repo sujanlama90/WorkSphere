@@ -7,7 +7,6 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  Clock3,
   Download,
   FileText,
   FolderKanban,
