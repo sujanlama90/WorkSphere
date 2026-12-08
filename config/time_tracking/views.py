@@ -41,42 +41,14 @@ class StartTimerView(APIView):
 
         user = request.user
 
-        # Role-based permission check
-        if user.role == 'ADMIN':
-            pass
-
-        elif user.role == 'PROJECT_MANAGER':
-
-            if task.project.project_manager_id != user.id:
-                return Response(
-                    {
-                        'error': (
-                            'You do not have permission '
-                            'for this task.'
-                        )
-                    },
-                    status=status.HTTP_403_FORBIDDEN
-                )
-
-        elif user.role == 'EMPLOYEE':
-
-            if task.assigned_to_id != user.id:
-                return Response(
-                    {
-                        'error': (
-                            'You do not have permission '
-                            'for this task.'
-                        )
-                    },
-                    status=status.HTTP_403_FORBIDDEN
-                )
-
-        else:
+        # Only employees execute assigned tasks and track their work time.
+        # Project Managers and Admins monitor time entries; they do not
+        # create employee work-time records.
+        if user.role != 'EMPLOYEE' or task.assigned_to_id != user.id:
             return Response(
                 {
                     'error': (
-                        'You do not have permission '
-                        'to track time.'
+                        'Only employees can track time on tasks assigned to them.'
                     )
                 },
                 status=status.HTTP_403_FORBIDDEN
