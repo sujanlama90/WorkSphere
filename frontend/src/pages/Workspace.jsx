@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Activity,
   AlertCircle,
-  ArrowLeft,
   Bell,
-  BriefcaseBusiness,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -13,9 +11,6 @@ import {
   Download,
   FileText,
   FolderKanban,
-  LifeBuoy,
-  LogOut,
-  Menu,
   Plus,
   RefreshCw,
   Search,
@@ -25,19 +20,6 @@ import {
   X,
 } from 'lucide-react'
 import api from '../api/axios'
-
-const navigation = [
-  { section: 'clients', label: 'Clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
-  { section: 'join-requests', label: 'Company access', icon: Users, roles: ['ADMIN', 'CLIENT'] },
-  { section: 'projects', label: 'Projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'requests', label: 'Project requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
-  { section: 'tasks', label: 'Tasks', icon: CheckCircle2, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'tickets', label: 'Support tickets', icon: Ticket, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'notifications', label: 'Notifications', icon: Bell, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'time', label: 'Time tracking', icon: Clock3, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
-  { section: 'reports', label: 'Reports', icon: FileText, roles: ['ADMIN', 'PROJECT_MANAGER'] },
-  { section: 'activity', label: 'Activity log', icon: Activity, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-]
 
 const statusOptions = {
   projects: ['PLANNING', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'],
@@ -100,7 +82,6 @@ function Workspace() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState({})
-  const [mobileNav, setMobileNav] = useState(false)
   const [commentTicket, setCommentTicket] = useState(null)
   const [ticketComments, setTicketComments] = useState([])
   const [ticketAttachments, setTicketAttachments] = useState([])
@@ -116,11 +97,6 @@ function Workspace() {
   const [joinReviewTarget, setJoinReviewTarget] = useState(null)
   const [joinReviewStatus, setJoinReviewStatus] = useState('')
   const [joinReviewFeedback, setJoinReviewFeedback] = useState('')
-
-  const visibleNavigation = useMemo(
-    () => navigation.filter((item) => item.roles.includes(user?.role)),
-    [user],
-  )
 
   const loadSection = useCallback(async () => {
     if (!user) return
@@ -202,22 +178,6 @@ function Workspace() {
     })
     return () => { active = false }
   }, [loadSection, user])
-
-  const logout = () => {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('refresh_token')
-    navigate('/login', { replace: true })
-  }
-
-  const resetSectionUI = () => {
-    setMobileNav(false)
-    setQuery('')
-    setFilter('ALL')
-    setNotice('')
-    setError('')
-    setFormOpen(false)
-    setCommentTicket(null)
-  }
 
   const openForm = (item = null) => {
     setEditing(item)
@@ -539,75 +499,8 @@ function Workspace() {
   )
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {mobileNav && <button aria-label="Close menu" onClick={() => setMobileNav(false)} className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-slate-950 text-white transition-transform lg:translate-x-0 ${mobileNav ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-6">
-          <Link to="/dashboard" className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-600"><BriefcaseBusiness size={21} /></span>
-            <span><strong className="block leading-tight">WorkSphere</strong><small className="text-xs text-slate-400">Team workspace</small></span>
-          </Link>
-          <button onClick={() => setMobileNav(false)} className="text-slate-400 lg:hidden" aria-label="Close navigation"><X size={20} /></button>
-        </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-[.18em] text-slate-500">Workspace</p>
-          <NavLink to="/dashboard" className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`} onClick={resetSectionUI}>
-            <BriefcaseBusiness size={18} /> Overview
-          </NavLink>
-          {visibleNavigation.map((item) => {
-            const Icon = item.icon
-            return <NavLink key={item.section} to={`/workspace/${item.section}`} className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`} onClick={resetSectionUI}>
-              <Icon size={18} />{item.label}
-            </NavLink>
-          })}
-          {user.role === 'ADMIN' && <NavLink to="/admin/users" className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`} onClick={resetSectionUI}><Users size={18} />User management</NavLink>}
-          <div className="my-6 border-t border-white/10" />
-          <NavLink to="/profile" className="nav-item" onClick={resetSectionUI}><Users size={18} />My profile</NavLink>
-          <NavLink to="/change-password" className="nav-item" onClick={resetSectionUI}><LifeBuoy size={18} />Account security</NavLink>
-        </nav>
-        <div className="border-t border-white/10 p-4">
-          <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-500 font-bold">{(user.first_name || user.username || 'U')[0].toUpperCase()}</span>
-            <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{user.first_name || user.username}</strong><small className="block truncate text-xs text-slate-400">{displayStatus(user.role)}</small></span>
-            <button onClick={logout} className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white" title="Sign out"><LogOut size={17} /></button>
-          </div>
-        </div>
-      </aside>
-
-      <div className="min-h-screen lg:pl-72">
-        <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur-md sm:px-8">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setMobileNav(true)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open navigation"><Menu size={21} /></button>
-            <Link to="/dashboard" className="hidden items-center gap-1 text-sm text-slate-400 hover:text-slate-700 sm:flex"><ArrowLeft size={15} />Overview</Link>
-            <span className="hidden h-5 border-l border-slate-200 sm:block" />
-            <div><p className="text-xs font-medium text-slate-400">WORKSPACE / {displayStatus(section)}</p><h1 className="text-lg font-bold">{sectionTitles[section] || 'Workspace'}</h1></div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={loadSection} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>
-            {canCreate && <button onClick={() => openForm()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={17} /><span className="hidden sm:inline">{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</span><span className="sm:hidden">New</span></button>}
-          </div>
-        </header>
-
-        <main className="mx-auto max-w-[1440px] space-y-6 p-5 sm:p-8">
-          <section className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-700"><PageIcon size={14} />{displayStatus(user.role)}</div>
-              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{sectionTitles[section] || 'Reports'}</h2>
-              <p className="mt-1 text-sm text-slate-500">{getSectionDescription(section, user.role)}</p>
-            </div>
-            {['clients', 'join-requests', 'projects', 'requests', 'tasks', 'tickets', 'notifications', 'activity'].includes(section) && (
-              <div className="flex flex-wrap gap-2">
-                <button onClick={loadSection} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
-                {canCreate && <button onClick={() => openForm()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={15} />{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</button>}
-                <label className="relative">
-                  <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search..." className="h-10 w-52 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10" />
-                </label>
-                {statusOptions[section] ? <select value={filter} onChange={(event) => setFilter(event.target.value)} className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500"><option value="ALL">All statuses</option>{statusOptions[section].map((status) => <option key={status} value={status}>{displayStatus(status)}</option>)}</select> : section === 'notifications' ? <select value={filter} onChange={(event) => setFilter(event.target.value)} className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm"><option value="ALL">All notifications</option><option value="UNREAD">Unread only</option></select> : null}
-              </div>
-            )}
-          </section>
-
+    <div className="space-y-6">
+      <main className="mx-auto max-w-[1440px] space-y-6">
           {notice && <div role="status" className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"><CheckCircle2 size={17} />{notice}<button className="ml-auto" onClick={() => setNotice('')} aria-label="Dismiss"><X size={16} /></button></div>}
           {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"><AlertCircle size={17} className="mt-0.5 shrink-0" /><span>{error}</span><button className="ml-auto" onClick={() => setError('')} aria-label="Dismiss"><X size={16} /></button></div>}
 
@@ -625,8 +518,7 @@ function Workspace() {
               {section === 'activity' && <ActivityView items={filteredData} />}
             </>
           )}
-        </main>
-      </div>
+      </main>
 
       {formOpen && <Modal title={`${editing ? 'Edit' : 'Create'} ${sectionTitles[section]?.replace(/s$/, '') || 'item'}`} onClose={() => setFormOpen(false)}>
         <form onSubmit={saveForm} className="space-y-4">
@@ -761,6 +653,8 @@ function TimeView({ items, tasks, activeTimer, form, setForm, onStart, onStop })
   const availableTasks = tasks.filter((task, index, list) => list.findIndex((entry) => entry.id === task.id) === index)
   return <div className="space-y-5">
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-slate-400">Current session</p><h3 className="mt-1 text-lg font-bold">{activeTimer ? `Tracking task #${activeTimer.task}` : 'No timer running'}</h3><p className="mt-1 text-sm text-slate-500">{activeTimer ? `Started ${formatDate(activeTimer.start_time)}` : 'Choose a task to start recording time.'}</p></div>{activeTimer ? <button onClick={onStop} className="rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700">Stop timer</button> : <form onSubmit={onStart} className="flex flex-wrap gap-2"><select required value={form.task || ''} onChange={(event) => setForm((value) => ({ ...value, task: event.target.value }))} className="rounded-xl border border-slate-200 px-3 py-2.5 text-sm"><option value="">Select task</option>{availableTasks.map((task) => <option key={task.id} value={task.id}>{task.title || `Task #${task.id}`}</option>)}</select><input value={form.description || ''} onChange={(event) => setForm((value) => ({ ...value, description: event.target.value }))} placeholder="What are you working on?" className="w-52 rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /><button className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">Start timer</button></form>}</div></section>
+                <button onClick={loadSection} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+                {canCreate && <button onClick={() => openForm()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={15} />{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</button>}
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div className="border-b border-slate-100 px-5 py-4"><h3 className="font-bold">Time history</h3></div>{items.length ? <div className="divide-y divide-slate-100">{items.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"><div><p className="font-semibold">Task #{item.task}</p><p className="mt-1 text-xs text-slate-500">{item.description || 'No description'} · {formatDate(item.start_time)}</p></div><div className="text-right"><p className="text-sm font-bold">{item.duration || (item.end_time ? 'Saved' : 'Running')}</p><p className="text-xs text-slate-400">{item.end_time ? 'Completed' : 'In progress'}</p></div></div>)}</div> : <EmptyState title="No time entries yet" body="Start a timer to record your first work session." />}</section>
   </div>
 }
