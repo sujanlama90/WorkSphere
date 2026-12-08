@@ -53,7 +53,7 @@ function Deliverables() {
     }
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { Promise.resolve().then(load) }, [load])
 
   const upload = async (event) => {
     event.preventDefault()
