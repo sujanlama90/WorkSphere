@@ -235,8 +235,8 @@ function Workspace() {
       if (!active || inFlight || document.visibilityState === 'hidden') return
       inFlight = true
       try {
-        const response = await api.get('notifications/')
-        if (active) setData(listData(response.data))
+        const items = await fetchAllPages('notifications/')
+        if (active) setData(items)
       } catch {
         // Keep the last successfully loaded notifications if a background
         // refresh temporarily fails.
