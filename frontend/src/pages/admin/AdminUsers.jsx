@@ -4,11 +4,26 @@ import { useNavigate } from 'react-router-dom'
 import {
     Search, Users, ShieldCheck, UserCheck,
     UserX, ChevronDown, X, Edit, RefreshCw,
-    BriefcaseBusiness, Mail, CalendarDays,
+    Mail, CalendarDays,
     CheckCircle2, AlertCircle, Power, PowerOff
 } from 'lucide-react'
 
 import api from '../../api/axios'
+
+const fetchAllPages = async (endpoint) => {
+    const items = []
+    let next = endpoint
+    while (next) {
+        const response = await api.get(next)
+        if (Array.isArray(response.data)) {
+            items.push(...response.data)
+            break
+        }
+        items.push(...(response.data?.results || []))
+        next = response.data?.next || null
+    }
+    return items
+}
 
 const roles = [
     'ADMIN',
@@ -63,13 +78,13 @@ function AdminUsers() {
         setError('')
 
         try {
-            const [usersResponse, clientsResponse] = await Promise.all([
-                api.get('auth/users/'),
-                api.get('clients/clients/'),
+            const [userItems, clientItems] = await Promise.all([
+                fetchAllPages('auth/users/'),
+                fetchAllPages('clients/clients/'),
             ])
 
-            setUsers(usersResponse.data.results || usersResponse.data)
-            setClients(clientsResponse.data.results || clientsResponse.data)
+            setUsers(userItems)
+            setClients(clientItems)
 
         } catch (err) {
             if (err.response?.status === 403) {
@@ -257,45 +272,14 @@ function AdminUsers() {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50">
+        <div className="space-y-6">
 
-            {/* Header */}
-            <header className="border-b border-slate-200 bg-white px-5 py-6 sm:px-8">
-                <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
+            <div className="space-y-7">
+                <section className="flex flex-wrap items-end justify-between gap-4">
+                    <div><p className="mb-2 text-[10px] font-bold uppercase tracking-[.18em] text-blue-700">Administration</p><h2 className="text-2xl font-bold tracking-tight text-slate-950">User management</h2><p className="mt-1 text-sm text-slate-500">Manage workspace users, roles and account access.</p></div>
+                    <button onClick={fetchUsers} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+                </section>
 
-                    <div>
-                        <div className="mb-2 flex items-center gap-2 text-sm text-slate-500">
-                            <BriefcaseBusiness size={16} />
-                            WorkSphere
-                            <span>/</span>
-                            Administration
-                        </div>
-
-                        <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
-                            User Management
-                        </h1>
-
-                        <p className="mt-1 text-sm text-slate-500">
-                            Manage users, roles and account access.
-                        </p>
-                    </div>
-
-                    <button
-                        onClick={fetchUsers}
-                        disabled={loading}
-                        className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-                    >
-                        <RefreshCw
-                            size={17}
-                            className={loading ? 'animate-spin' : ''}
-                        />
-                        Refresh
-                    </button>
-
-                </div>
-            </header>
-
-            <main className="mx-auto max-w-7xl space-y-7 p-5 sm:p-8">
 
                 {/* Notification */}
                 {message && (
@@ -588,7 +572,7 @@ function AdminUsers() {
 
                 </section>
 
-            </main>
+            </div>
 
             {/* Change Role Modal */}
             {selectedUser && (

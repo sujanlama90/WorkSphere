@@ -28,7 +28,7 @@ router.register(
 
 # Main ticket endpoints
 router.register(
-    '',
+    'tickets',
     TicketViewSet,
     basename='tickets',
 )

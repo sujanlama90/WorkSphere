@@ -18,6 +18,21 @@ import {
 
 import api from '../../api/axios'
 
+const fetchAllPages = async (endpoint) => {
+    const items = []
+    let next = endpoint
+    while (next) {
+        const response = await api.get(next)
+        if (Array.isArray(response.data)) {
+            items.push(...response.data)
+            break
+        }
+        items.push(...(response.data?.results || []))
+        next = response.data?.next || null
+    }
+    return items
+}
+
 function MyProjects() {
     const [projects, setProjects] = useState([])
     const [loading, setLoading] = useState(true)
@@ -43,10 +58,7 @@ function MyProjects() {
             setLoading(true)
             setError('')
 
-            const response = await api.get('projects/')
-            const data = response.data.results || response.data
-
-            setProjects(data)
+            setProjects(await fetchAllPages('projects/'))
         } catch (err) {
             setError(
                 err.response?.data?.detail ||
@@ -65,8 +77,7 @@ function MyProjects() {
         try {
             setLoadingTasks(true)
 
-            const response = await api.get('tasks/')
-            const data = response.data.results || response.data
+            const data = await fetchAllPages('tasks/')
 
             const projectTasks = data.filter(task => {
                 const taskProjectId =
@@ -250,7 +261,7 @@ function MyProjects() {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50 p-6 lg:p-8">
+        <div className="space-y-6">
 
             {/* Header */}
             <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

@@ -1,1117 +1,216 @@
-
-import { useEffect, useState } from 'react'
-import { useNavigate, NavLink } from 'react-router-dom'
-
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
-    LayoutDashboard,
-    BriefcaseBusiness,
-    UserCircle,
-    LogOut,
-    Menu,
-    X,
-    Settings,
-    LockKeyhole,
-    Mail,
-    Phone,
-    CalendarDays,
-    ArrowUpRight,
-    Bell,
-    ChevronRight,
-    Users,
-    ClipboardList,
-    Clock3,
-    CalendarClock,
-    FolderKanban,
-    ChartNoAxesCombined,
-    FileText,
-    Ticket,
-    Activity,
-    RefreshCw
+  ArrowUpRight,
+  BriefcaseBusiness,
+  FileText,
+  CalendarClock,
+  CheckCircle2,
+  Clock3,
+  FolderKanban,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Ticket,
+  TrendingUp,
+  Users,
 } from 'lucide-react'
-
 import api from '../api/axios'
 
-
-// Role Based Dashboard Configuration
-const roleDashboard = {
-    ADMIN: {
-        title: 'Admin Dashboard',
-        description: 'Manage users, projects and your entire workspace.',
-        features: [
-            {
-                title: 'User Management',
-                description: 'Manage users and assign roles.',
-                icon: Users,
-                color: 'blue'
-            },
-            {
-                title: 'Projects',
-                description: 'Monitor and manage all projects.',
-                icon: FolderKanban,
-                color: 'purple'
-            },
-            {
-                title: 'Tasks',
-                description: 'Track tasks across the organization.',
-                icon: ClipboardList,
-                color: 'emerald'
-            },
-            {
-                title: 'Reports',
-                description: 'Review workspace performance.',
-                icon: ChartNoAxesCombined,
-                color: 'orange'
-            },
-            {
-                title: 'Audit Logs',
-                description: 'Monitor important system activities.',
-                icon: Activity,
-                color: 'pink'
-            },
-            {
-                title: 'Settings',
-                description: 'Manage workspace settings.',
-                icon: Settings,
-                color: 'slate'
-            }
-        ]
-    },
-
-    PROJECT_MANAGER: {
-        title: 'Project Manager Dashboard',
-        description: 'Manage your projects, team members and project progress.',
-        features: [
-            {
-                title: 'My Projects',
-                description: 'View and manage assigned projects.',
-                icon: FolderKanban,
-                color: 'blue'
-            },
-            {
-                title: 'Team Members',
-                description: 'View your project team.',
-                icon: Users,
-                color: 'purple'
-            },
-            {
-                title: 'Tasks',
-                description: 'Create and monitor project tasks.',
-                icon: ClipboardList,
-                color: 'emerald'
-            },
-            {
-                title: 'Project Progress',
-                description: 'Monitor project completion.',
-                icon: ChartNoAxesCombined,
-                color: 'orange'
-            },
-            {
-                title: 'Reports',
-                description: 'Review project reports.',
-                icon: FileText,
-                color: 'pink'
-            }
-        ]
-    },
-
-    EMPLOYEE: {
-        title: 'Employee Dashboard',
-        description: 'Stay productive and keep track of your daily work.',
-        features: [
-            {
-                title: 'My Tasks',
-                description: 'View and manage your assigned tasks.',
-                icon: ClipboardList,
-                color: 'blue'
-            },
-            {
-                title: 'Deadlines',
-                description: 'Keep track of upcoming deadlines.',
-                icon: CalendarClock,
-                color: 'orange'
-            },
-            {
-                title: 'Time Tracking',
-                description: 'Track your working hours.',
-                icon: Clock3,
-                color: 'purple'
-            },
-            {
-                title: 'Notifications',
-                description: 'Stay updated with your activities.',
-                icon: Bell,
-                color: 'pink'
-            },
-            {
-                title: 'My Projects',
-                description: 'View projects you are working on.',
-                icon: FolderKanban,
-                color: 'emerald'
-            }
-        ]
-    },
-
-    CLIENT: {
-        title: 'Client Dashboard',
-        description: 'Track your projects and stay updated on progress.',
-        features: [
-            {
-                title: 'My Projects',
-                description: 'View your company projects.',
-                icon: FolderKanban,
-                color: 'blue'
-            },
-            {
-                title: 'Project Progress',
-                description: 'Track project completion status.',
-                icon: ChartNoAxesCombined,
-                color: 'purple'
-            },
-            {
-                title: 'Task Status',
-                description: 'Review project task updates.',
-                icon: ClipboardList,
-                color: 'emerald'
-            },
-            {
-                title: 'Support Tickets',
-                description: 'Create and track support tickets.',
-                icon: Ticket,
-                color: 'orange'
-            },
-            {
-                title: 'Notifications',
-                description: 'Receive important project updates.',
-                icon: Bell,
-                color: 'pink'
-            }
-        ]
-    }
+const listData = (payload) => Array.isArray(payload) ? payload : payload?.results || []
+const formatLabel = (value) => (value || '—').replaceAll('_', ' ')
+const formatDate = (value) => {
+  if (!value) return 'No deadline'
+  return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(value))
+}
+const greeting = () => {
+  const hour = new Date().getHours()
+  return hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 }
 
-
-const colorStyles = {
-    blue: 'bg-blue-50 text-blue-600',
-    purple: 'bg-purple-50 text-purple-600',
-    emerald: 'bg-emerald-50 text-emerald-600',
-    orange: 'bg-orange-50 text-orange-600',
-    pink: 'bg-pink-50 text-pink-600',
-    slate: 'bg-slate-100 text-slate-600'
+const roleCopy = {
+  ADMIN: { title: 'Your workspace at a glance', description: 'A clear view of your organization, projects and delivery activity.', primary: 'Manage users', path: '/admin/users' },
+  PROJECT_MANAGER: { title: 'Keep every project moving', description: 'Your projects, team workload and delivery priorities in one place.', primary: 'View my projects', path: '/manager/my-projects' },
+  EMPLOYEE: { title: 'Make today a productive one', description: 'Focus on assigned work, upcoming deadlines and your team updates.', primary: 'View my tasks', path: '/employee/my-tasks' },
+  CLIENT: { title: 'Your projects, all in one place', description: 'Follow delivery progress, stay informed and reach your project team.', primary: 'View projects', path: '/workspace/projects' },
 }
 
+const metricConfig = [
+  { key: 'total_projects', label: 'Total projects', icon: FolderKanban, color: 'blue', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { key: 'active_projects', label: 'Active projects', icon: TrendingUp, color: 'violet', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { key: 'total_tasks', label: 'Total tasks', icon: CheckCircle2, color: 'emerald', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { key: 'pending_tasks', label: 'Pending tasks', icon: Clock3, color: 'amber', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
+  { key: 'overdue_tasks', label: 'Overdue tasks', icon: CalendarClock, color: 'rose', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
+  { key: 'total_clients', label: 'Client organizations', icon: Users, color: 'amber', roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { key: 'total_employees', label: 'Active employees', icon: Users, color: 'violet', roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { key: 'total_project_managers', label: 'Project managers', icon: BriefcaseBusiness, color: 'cyan', roles: ['ADMIN'] },
+  { key: 'completed_projects', label: 'Completed projects', icon: BriefcaseBusiness, color: 'cyan', roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+]
 
-function MetricCard({ title, value, icon: Icon, tint }) {
-    const styles = {
-        blue: 'bg-blue-50 text-blue-700',
-        purple: 'bg-violet-50 text-violet-700',
-        emerald: 'bg-emerald-50 text-emerald-700',
-        orange: 'bg-orange-50 text-orange-700'
-    }
+const metricColors = {
+  blue: 'bg-blue-50 text-blue-700 ring-blue-100',
+  violet: 'bg-violet-50 text-violet-700 ring-violet-100',
+  emerald: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
+  rose: 'bg-rose-50 text-rose-700 ring-rose-100',
+  amber: 'bg-amber-50 text-amber-700 ring-amber-100',
+  cyan: 'bg-cyan-50 text-cyan-700 ring-cyan-100',
+}
 
-    return (
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-slate-500">{title}</p>
-                <span className={`grid h-10 w-10 place-items-center rounded-xl ${styles[tint]}`}>
-                    <Icon size={20} />
-                </span>
-            </div>
-            <p className="mt-4 text-3xl font-bold text-slate-900">{value ?? '—'}</p>
-        </article>
-    )
+function StatusBadge({ value }) {
+  const styles = {
+    IN_PROGRESS: 'bg-blue-50 text-blue-700 ring-blue-100',
+    PLANNING: 'bg-violet-50 text-violet-700 ring-violet-100',
+    COMPLETED: 'bg-emerald-50 text-emerald-700 ring-emerald-100',
+    ON_HOLD: 'bg-amber-50 text-amber-700 ring-amber-100',
+    CANCELLED: 'bg-slate-100 text-slate-600 ring-slate-200',
+    TODO: 'bg-slate-100 text-slate-600 ring-slate-200',
+    IN_REVIEW: 'bg-violet-50 text-violet-700 ring-violet-100',
+    OPEN: 'bg-amber-50 text-amber-700 ring-amber-100',
+  }
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ring-1 ring-inset ${styles[value] || 'bg-slate-100 text-slate-600 ring-slate-200'}`}>{formatLabel(value)}</span>
+}
+
+function MetricCard({ metric, value }) {
+  const Icon = metric.icon
+  return (
+    <article className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_12px_rgba(15,23,42,.03)] transition hover:-translate-y-0.5 hover:shadow-lg hover:shadow-slate-200/50">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-xs font-semibold text-slate-500">{metric.label}</p>
+        <span className={`grid h-10 w-10 place-items-center rounded-xl ring-1 ring-inset ${metricColors[metric.color]}`}><Icon size={19} /></span>
+      </div>
+      <p className="mt-4 text-3xl font-bold tracking-tight text-slate-950 tabular-nums">{value ?? '—'}</p>
+      <p className="mt-1 text-[11px] text-slate-400">Live workspace data</p>
+    </article>
+  )
 }
 
 function Dashboard() {
-    const navigate = useNavigate()
+  const [user, setUser] = useState(null)
+  const [stats, setStats] = useState(null)
+  const [projects, setProjects] = useState([])
+  const [tasks, setTasks] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
 
-    const [user, setUser] = useState(null)
-    const [loading, setLoading] = useState(true)
-    const [sidebarOpen, setSidebarOpen] = useState(false)
-    const [dashboardStats, setDashboardStats] = useState(null)
-    const [statsError, setStatsError] = useState('')
-
-    // Client project states
-    const [clientProjects, setClientProjects] = useState([])
-    const [projectsLoading, setProjectsLoading] = useState(false)
-    const [projectsError, setProjectsError] = useState('')
-
-    const fetchClientProjects = async () => {
-        try {
-            setProjectsLoading(true)
-            setProjectsError('')
-
-            const response = await api.get('projects/')
-            const data = response.data.results || response.data
-
-            setClientProjects(data)
-        } catch (error) {
-            setProjectsError(
-                error.response?.data?.detail ||
-                'Unable to load your projects.'
-            )
-        } finally {
-            setProjectsLoading(false)
-        }
+  const loadDashboard = useCallback(async (quiet = false) => {
+    if (quiet) setRefreshing(true)
+    else setLoading(true)
+    setError('')
+    try {
+      const profileResponse = await api.get('auth/profile/')
+      const profile = profileResponse.data
+      setUser(profile)
+      const requests = [
+        api.get('dashboard/'),
+        api.get('projects/'),
+      ]
+      if (profile.role !== 'CLIENT') requests.push(api.get('tasks/'))
+      const results = await Promise.allSettled(requests)
+      if (results[0].status === 'fulfilled') setStats(results[0].value.data)
+      else throw results[0].reason
+      if (results[1].status === 'fulfilled') setProjects(listData(results[1].value.data))
+      else setProjects([])
+      if (profile.role !== 'CLIENT' && results[2]?.status === 'fulfilled') setTasks(listData(results[2].value.data))
+      else setTasks([])
+    } catch (requestError) {
+      setError(requestError.response?.data?.detail || 'We could not load your dashboard. Please try again.')
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
     }
-
-    useEffect(() => {
-        const token = localStorage.getItem('access_token')
-
-        if (!token) {
-            navigate('/')
-            return
-        }
-
-        const fetchProfile = async () => {
-            try {
-                const response = await api.get('auth/profile/')
-                const profile = response.data
-
-                setUser(profile)
-
-                try {
-                    const dashboardResponse = await api.get('dashboard/')
-                    setDashboardStats(dashboardResponse.data)
-                    setStatsError('')
-                } catch {
-                    setStatsError('Dashboard metrics are temporarily unavailable.')
-                }
-
-                if (profile.role === 'CLIENT') {
-                    await fetchClientProjects()
-                }
-
-            } catch {
-                localStorage.removeItem('access_token')
-                localStorage.removeItem('refresh_token')
-                navigate('/')
-            } finally {
-                setLoading(false)
-            }
-        }
-
-        fetchProfile()
-    }, [navigate])
-
-
-    const handleLogout = () => {
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
-        navigate('/')
-    }
-
-
-    const dashboard = roleDashboard[user?.role] || {
-        title: 'Dashboard',
-        description: 'Welcome to your WorkSphere workspace.',
-        features: []
-    }
-
-
-    // Role Based Sidebar Navigation
-    const menuItems = [
-        {
-            name: 'Dashboard',
-            path: '/dashboard',
-            icon: LayoutDashboard
-        },
-        {
-            name: 'My Profile',
-            path: '/profile',
-            icon: UserCircle
-        },
-        {
-            name: 'Change Password',
-            path: '/change-password',
-            icon: LockKeyhole
-        },
-
-        ...(user?.role === 'EMPLOYEE'
-            ? [
-                {
-                    name: 'My Tasks',
-                    path: '/employee/my-tasks',
-                    icon: ClipboardList
-                }
-            ]
-            : []),
-
-        ...(user?.role === 'PROJECT_MANAGER'
-            ? [
-                {
-                    name: 'My Projects',
-                    path: '/manager/my-projects',
-                    icon: FolderKanban
-                }
-            ]
-            : []),
-
-        ...(user?.role === 'ADMIN'
-            ? [
-                {
-                    name: 'User Management',
-                    path: '/admin/users',
-                    icon: Users
-                }
-            ]
-            : []),
-
-        ...(['ADMIN', 'PROJECT_MANAGER'].includes(user?.role)
-            ? [{ name: 'Clients', path: '/workspace/clients', icon: Users }]
-            : []),
-
-        ...(['ADMIN', 'CLIENT'].includes(user?.role)
-            ? [{ name: 'Company Access', path: '/workspace/join-requests', icon: Users }]
-            : []),
-
-        ...(['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'].includes(user?.role)
-            ? [
-                { name: 'Projects', path: '/workspace/projects', icon: FolderKanban },
-                { name: 'Tasks', path: '/workspace/tasks', icon: ClipboardList },
-                { name: 'Support Tickets', path: '/workspace/tickets', icon: Ticket },
-                { name: 'Notifications', path: '/workspace/notifications', icon: Bell },
-                { name: 'Activity Log', path: '/workspace/activity', icon: Activity }
-            ]
-            : []),
-
-        ...(['ADMIN', 'CLIENT'].includes(user?.role)
-            ? [{ name: 'Project Requests', path: '/workspace/requests', icon: FileText }]
-            : []),
-
-        ...(['ADMIN', 'PROJECT_MANAGER'].includes(user?.role)
-            ? [{ name: 'Reports', path: '/workspace/reports', icon: ChartNoAxesCombined }]
-            : []),
-
-        ...(['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'].includes(user?.role)
-            ? [{ name: 'Time Tracking', path: '/workspace/time', icon: Clock3 }]
-            : [])
-    ]
-
-
-    const getStatusStyle = status => {
-        const styles = {
-            PLANNING: 'bg-blue-100 text-blue-700',
-            IN_PROGRESS: 'bg-amber-100 text-amber-700',
-            COMPLETED: 'bg-emerald-100 text-emerald-700',
-            ON_HOLD: 'bg-gray-100 text-gray-700',
-            CANCELLED: 'bg-red-100 text-red-700'
-        }
-
-        return styles[status] || 'bg-slate-100 text-slate-700'
-    }
-
-
-    if (loading) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-slate-50">
-                <div className="text-center">
-                    <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
-                    <p className="mt-4 text-sm font-medium text-slate-500">
-                        Loading your workspace...
-                    </p>
-                </div>
-            </div>
-        )
-    }
-
-
-    if (!user) {
-        return null
-    }
-
-
-    return (
-        <div className="min-h-screen bg-slate-50">
-
-            {/* Mobile Overlay */}
-            {sidebarOpen && (
-                <div
-                    onClick={() => setSidebarOpen(false)}
-                    className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden"
-                />
-            )}
-
-
-            {/* Sidebar */}
-            <aside
-                className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-slate-950 text-white transition-transform duration-300 lg:translate-x-0 ${
-                    sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-                }`}
-            >
-
-                {/* Logo */}
-                <div className="flex h-20 items-center justify-between border-b border-white/10 px-7">
-
-                    <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 shadow-lg shadow-blue-600/30">
-                            <BriefcaseBusiness size={23} />
-                        </div>
-
-                        <div>
-                            <h1 className="text-xl font-bold tracking-tight">
-                                WorkSphere
-                            </h1>
-                            <p className="text-xs text-slate-400">
-                                Workspace Management
-                            </p>
-                        </div>
-                    </div>
-
-                    <button
-                        onClick={() => setSidebarOpen(false)}
-                        className="text-slate-400 hover:text-white lg:hidden"
-                    >
-                        <X size={22} />
-                    </button>
-
-                </div>
-
-
-                {/* Navigation */}
-                <div className="flex-1 px-4 py-8">
-
-                    <p className="mb-4 px-3 text-xs font-semibold uppercase tracking-widest text-slate-500">
-                        Main Menu
-                    </p>
-
-                    <nav className="space-y-2">
-
-                        {menuItems.map((item) => {
-                            const Icon = item.icon
-
-                            return (
-                                <NavLink
-                                    key={item.path}
-                                    to={item.path}
-                                    onClick={() => setSidebarOpen(false)}
-                                    className={({ isActive }) =>
-                                        `flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition ${
-                                            isActive
-                                                ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/20'
-                                                : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                                        }`
-                                    }
-                                >
-                                    <Icon size={19} />
-                                    {item.name}
-                                </NavLink>
-                            )
-                        })}
-
-                    </nav>
-
-
-                    <p className="mb-4 mt-10 px-3 text-xs font-semibold uppercase tracking-widest text-slate-500">
-                        Account
-                    </p>
-
-                    <button
-                        onClick={() => navigate('/workspace/notifications')}
-                        className="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white"
-                    >
-                        <Settings size={19} />
-                        Account Settings
-                    </button>
-
-                </div>
-
-
-                {/* Sidebar User */}
-                <div className="border-t border-white/10 p-5">
-
-                    <div className="flex items-center gap-3">
-
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-600 font-bold">
-                            {user?.username?.charAt(0)?.toUpperCase()}
-                        </div>
-
-                        <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-semibold text-white">
-                                {user?.first_name || user?.username}
-                            </p>
-                            <p className="truncate text-xs text-slate-400">
-                                {user?.email}
-                            </p>
-                        </div>
-
-                        <button
-                            onClick={handleLogout}
-                            title="Logout"
-                            className="rounded-lg p-2 text-slate-400 transition hover:bg-red-500/10 hover:text-red-400"
-                        >
-                            <LogOut size={19} />
-                        </button>
-
-                    </div>
-
-                </div>
-
-            </aside>
-
-
-            {/* Main Content */}
-            <div className="min-h-screen lg:pl-72">
-
-                {/* Top Navbar */}
-                <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur-md sm:px-8">
-
-                    <div className="flex items-center gap-4">
-
-                        <button
-                            onClick={() => setSidebarOpen(true)}
-                            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
-                        >
-                            <Menu size={23} />
-                        </button>
-
-                        <div>
-                            <p className="text-sm text-slate-500">
-                                Workspace / Overview
-                            </p>
-                            <h2 className="text-lg font-bold text-slate-900">
-                                {dashboard.title}
-                            </h2>
-                        </div>
-
-                    </div>
-
-
-                    <div className="flex items-center gap-3">
-
-                        <button
-                            onClick={() => navigate('/profile')}
-                            className="relative rounded-xl border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-50"
-                            title="Notifications"
-                        >
-                            <Bell size={19} />
-                        </button>
-
-                        <button
-                            onClick={() => navigate('/profile')}
-                            className="flex items-center gap-3 rounded-xl p-1.5 transition hover:bg-slate-50"
-                        >
-                            <div className="hidden text-right sm:block">
-                                <p className="text-sm font-semibold text-slate-800">
-                                    {user?.first_name || user?.username}
-                                </p>
-                                <p className="text-xs text-slate-500">
-                                    {user?.role?.replace('_', ' ')}
-                                </p>
-                            </div>
-
-                            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-100 font-bold text-blue-700">
-                                {user?.username?.charAt(0)?.toUpperCase()}
-                            </div>
-                        </button>
-
-                    </div>
-
-                </header>
-
-
-                {/* Dashboard Body */}
-                <main className="mx-auto max-w-7xl p-5 sm:p-8">
-
-                    {/* Welcome Section */}
-                    <section className="relative mb-8 overflow-hidden rounded-2xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 p-7 text-white shadow-xl shadow-blue-600/10 sm:p-10">
-
-                        <div className="relative z-10 max-w-2xl">
-
-                            <p className="mb-3 text-sm font-medium text-blue-100">
-                                <CalendarDays size={16} className="mr-2 inline" />
-                                Your workspace at a glance
-                            </p>
-
-                            <h1 className="text-2xl font-bold sm:text-3xl lg:text-4xl">
-                                Welcome back, {user?.first_name || user?.username}!
-                            </h1>
-
-                            <p className="mt-3 max-w-xl text-sm leading-6 text-blue-100 sm:text-base">
-                                {dashboard.description}
-                            </p>
-
-                            <button
-                                onClick={() => navigate('/profile')}
-                                className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-50"
-                            >
-                                View My Profile
-                                <ArrowUpRight size={17} />
-                            </button>
-
-                        </div>
-
-                        <div className="absolute -right-10 -top-20 h-72 w-72 rounded-full border-[35px] border-white/10" />
-                        <div className="absolute -bottom-28 right-32 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
-
-                    </section>
-
-                    {dashboardStats && (
-                        <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                            <MetricCard title="Projects" value={dashboardStats.total_projects} icon={FolderKanban} tint="blue" />
-                            <MetricCard title="Active projects" value={dashboardStats.active_projects} icon={BriefcaseBusiness} tint="purple" />
-                            <MetricCard title="Open tasks" value={(dashboardStats.pending_tasks || 0) + (dashboardStats.in_progress_tasks || 0)} icon={ClipboardList} tint="emerald" />
-                            <MetricCard title="Overdue tasks" value={dashboardStats.overdue_tasks} icon={CalendarClock} tint="orange" />
-                        </section>
-                    )}
-                    {statsError && <p role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">{statsError}</p>}
-
-
-                    {/* Role Based Dashboard Features */}
-                    <section className="mb-8">
-
-                        <div className="mb-5">
-                            <h2 className="text-xl font-bold text-slate-900">
-                                {dashboard.title}
-                            </h2>
-
-                            <p className="mt-1 text-sm text-slate-500">
-                                Features available for your account.
-                            </p>
-                        </div>
-
-                        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-
-                            {dashboard.features.map((feature) => {
-                                const Icon = feature.icon
-
-                                return (
-                                    <div
-                                        key={feature.title}
-                                        className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
-                                    >
-                                        <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${colorStyles[feature.color]}`}>
-                                            <Icon size={24} />
-                                        </div>
-
-                                        <h3 className="mt-5 text-lg font-bold text-slate-900">
-                                            {feature.title}
-                                        </h3>
-
-                                        <p className="mt-2 text-sm leading-6 text-slate-500">
-                                            {feature.description}
-                                        </p>
-
-                                        {user?.role === 'PROJECT_MANAGER' &&
-                                            feature.title === 'My Projects' && (
-                                                <button
-                                                    onClick={() => navigate('/manager/my-projects')}
-                                                    className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 hover:text-blue-800"
-                                                >
-                                                    View Projects
-                                                    <ArrowUpRight size={16} />
-                                                </button>
-                                            )}
-                                    </div>
-                                )
-                            })}
-
-                        </div>
-
-                    </section>
-
-
-                    {/* CLIENT PROJECT OVERVIEW */}
-                    {user?.role === 'CLIENT' && (
-                        <section className="mb-8">
-
-                            <div className="mb-5">
-                                <h2 className="text-xl font-bold text-slate-900">
-                                    My Projects Overview
-                                </h2>
-                                <p className="mt-1 text-sm text-slate-500">
-                                    Track your company's project activities and progress.
-                                </p>
-                            </div>
-
-                            {projectsLoading ? (
-                                <div className="flex justify-center rounded-2xl border border-slate-200 bg-white py-12">
-                                    <RefreshCw className="animate-spin text-blue-600" size={30} />
-                                </div>
-                            ) : projectsError ? (
-                                <div className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-600">
-                                    <p>{projectsError}</p>
-                                    <button
-                                        onClick={fetchClientProjects}
-                                        className="mt-3 font-semibold underline"
-                                    >
-                                        Try Again
-                                    </button>
-                                </div>
-                            ) : (
-                                <>
-                                    {/* Project Summary */}
-                                    <div className="mb-6 grid gap-5 sm:grid-cols-3">
-
-                                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                                            <p className="text-sm text-slate-500">
-                                                Total Projects
-                                            </p>
-                                            <h3 className="mt-3 text-3xl font-bold text-slate-900">
-                                                {clientProjects.length}
-                                            </h3>
-                                        </div>
-
-                                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                                            <p className="text-sm text-slate-500">
-                                                In Progress
-                                            </p>
-                                            <h3 className="mt-3 text-3xl font-bold text-amber-600">
-                                                {clientProjects.filter(
-                                                    project => project.status === 'IN_PROGRESS'
-                                                ).length}
-                                            </h3>
-                                        </div>
-
-                                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                                            <p className="text-sm text-slate-500">
-                                                Completed
-                                            </p>
-                                            <h3 className="mt-3 text-3xl font-bold text-emerald-600">
-                                                {clientProjects.filter(
-                                                    project => project.status === 'COMPLETED'
-                                                ).length}
-                                            </h3>
-                                        </div>
-
-                                    </div>
-
-                                    {/* Project List */}
-                                    <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
-                                        <div className="mb-5 flex items-center justify-between">
-                                            <div>
-                                                <h3 className="text-lg font-bold text-slate-900">
-                                                    My Projects
-                                                </h3>
-                                                <p className="mt-1 text-sm text-slate-500">
-                                                    Projects assigned to your company.
-                                                </p>
-                                            </div>
-
-                                            <FolderKanban className="text-blue-600" size={25} />
-                                        </div>
-
-                                        {clientProjects.length === 0 ? (
-                                            <div className="py-10 text-center">
-                                                <FolderKanban
-                                                    size={40}
-                                                    className="mx-auto mb-3 text-slate-300"
-                                                />
-                                                <p className="font-semibold text-slate-700">
-                                                    No Projects Assigned
-                                                </p>
-                                                <p className="mt-2 text-sm text-slate-500">
-                                                    Your projects will appear here.
-                                                </p>
-                                            </div>
-                                        ) : (
-                                            <div className="space-y-4">
-
-                                                {clientProjects.map(project => (
-                                                    <div
-                                                        key={project.id}
-                                                        className="rounded-xl border border-slate-200 p-5 transition hover:border-blue-200 hover:bg-slate-50"
-                                                    >
-
-                                                        <div className="flex flex-wrap items-center justify-between gap-3">
-
-                                                            <div>
-                                                                <h4 className="font-bold text-slate-800">
-                                                                    {project.name}
-                                                                </h4>
-                                                                <p className="mt-1 text-xs text-slate-400">
-                                                                    Project #{project.id}
-                                                                </p>
-                                                            </div>
-
-                                                            <span className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusStyle(project.status)}`}>
-                                                                {project.status?.replaceAll('_', ' ')}
-                                                            </span>
-
-                                                        </div>
-
-                                                        {project.description && (
-                                                            <p className="mt-3 text-sm leading-6 text-slate-500">
-                                                                {project.description}
-                                                            </p>
-                                                        )}
-
-                                                        <div className="mt-5 grid gap-4 sm:grid-cols-2">
-
-                                                            <div>
-                                                                <p className="text-xs text-slate-400">
-                                                                    Project Manager
-                                                                </p>
-                                                                <p className="mt-1 text-sm font-semibold text-slate-700">
-                                                                    {project.project_manager_name || 'N/A'}
-                                                                </p>
-                                                            </div>
-
-                                                            <div>
-                                                                <p className="text-xs text-slate-400">
-                                                                    Deadline
-                                                                </p>
-                                                                <p className="mt-1 text-sm font-semibold text-slate-700">
-                                                                    {project.deadline || 'N/A'}
-                                                                </p>
-                                                            </div>
-
-                                                        </div>
-
-                                                    </div>
-                                                ))}
-
-                                            </div>
-                                        )}
-
-                                    </div>
-                                </>
-                            )}
-
-                        </section>
-                    )}
-
-
-                    {/* Account Information and Quick Actions */}
-                    <section className="grid gap-6 lg:grid-cols-3">
-
-                        {/* Profile Details */}
-                        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-2">
-
-                            <div className="mb-6 flex items-center justify-between">
-                                <div>
-                                    <h3 className="text-lg font-bold text-slate-900">
-                                        Personal Information
-                                    </h3>
-                                    <p className="mt-1 text-sm text-slate-500">
-                                        Your registered account details.
-                                    </p>
-                                </div>
-
-                                <UserCircle className="text-blue-600" size={25} />
-                            </div>
-
-                            <div className="grid gap-6 sm:grid-cols-2">
-
-                                <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                        First Name
-                                    </p>
-                                    <p className="font-semibold text-slate-800">
-                                        {user?.first_name || 'Not provided'}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                        Last Name
-                                    </p>
-                                    <p className="font-semibold text-slate-800">
-                                        {user?.last_name || 'Not provided'}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                        Email Address
-                                    </p>
-                                    <div className="flex items-center gap-2">
-                                        <Mail size={16} className="text-slate-400" />
-                                        <p className="break-all font-medium text-slate-700">
-                                            {user?.email || 'Not provided'}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                        Phone Number
-                                    </p>
-                                    <div className="flex items-center gap-2">
-                                        <Phone size={16} className="text-slate-400" />
-                                        <p className="font-medium text-slate-700">
-                                            {user?.phone || 'Not provided'}
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                        Username
-                                    </p>
-                                    <p className="font-medium text-slate-700">
-                                        {user?.username}
-                                    </p>
-                                </div>
-
-                                <div>
-                                    <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                        Role
-                                    </p>
-                                    <span className="inline-flex rounded-lg bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-700">
-                                        {user?.role?.replace('_', ' ')}
-                                    </span>
-                                </div>
-
-                            </div>
-
-                            <div className="mt-8 border-t border-slate-100 pt-5">
-                                <button
-                                    onClick={() => navigate('/profile')}
-                                    className="inline-flex items-center gap-2 text-sm font-semibold text-blue-600 transition hover:text-blue-800"
-                                >
-                                    Edit Profile
-                                    <ChevronRight size={17} />
-                                </button>
-                            </div>
-
-                        </div>
-
-
-                        {/* Quick Actions */}
-                        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-
-                            <h3 className="text-lg font-bold text-slate-900">
-                                Quick Actions
-                            </h3>
-
-                            <p className="mt-1 text-sm text-slate-500">
-                                Manage your account.
-                            </p>
-
-                            <div className="mt-6 space-y-3">
-
-                                <button
-                                    onClick={() => navigate('/profile')}
-                                    className="group flex w-full items-center justify-between rounded-xl border border-slate-200 p-4 text-left transition hover:border-blue-200 hover:bg-blue-50"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className="rounded-lg bg-blue-100 p-2 text-blue-600">
-                                            <UserCircle size={19} />
-                                        </div>
-                                        <div>
-                                            <p className="text-sm font-semibold text-slate-800">
-                                                Edit Profile
-                                            </p>
-                                            <p className="text-xs text-slate-500">
-                                                Update personal details
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <ChevronRight size={18} className="text-slate-400 transition group-hover:translate-x-1 group-hover:text-blue-600" />
-                                </button>
-
-
-                                <button
-                                    onClick={() => navigate('/change-password')}
-                                    className="group flex w-full items-center justify-between rounded-xl border border-slate-200 p-4 text-left transition hover:border-purple-200 hover:bg-purple-50"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className="rounded-lg bg-purple-100 p-2 text-purple-600">
-                                            <LockKeyhole size={19} />
-                                        </div>
-                                        <div>
-                                            <p className="text-sm font-semibold text-slate-800">
-                                                Change Password
-                                            </p>
-                                            <p className="text-xs text-slate-500">
-                                                Keep your account secure
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <ChevronRight size={18} className="text-slate-400 transition group-hover:translate-x-1 group-hover:text-purple-600" />
-                                </button>
-
-
-                                {user?.role === 'PROJECT_MANAGER' && (
-                                    <button
-                                        onClick={() => navigate('/manager/my-projects')}
-                                        className="group flex w-full items-center justify-between rounded-xl border border-blue-200 bg-blue-50/50 p-4 text-left transition hover:border-blue-300 hover:bg-blue-50"
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <div className="rounded-lg bg-blue-100 p-2 text-blue-600">
-                                                <FolderKanban size={19} />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-semibold text-slate-800">
-                                                    My Projects
-                                                </p>
-                                                <p className="text-xs text-slate-500">
-                                                    View and manage your projects
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <ChevronRight size={18} className="text-slate-400 transition group-hover:translate-x-1 group-hover:text-blue-600" />
-                                    </button>
-                                )}
-
-
-                                {user?.role === 'ADMIN' && (
-                                    <button
-                                        onClick={() => navigate('/admin/users')}
-                                        className="group flex w-full items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/50 p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50"
-                                    >
-                                        <div className="flex items-center gap-3">
-                                            <div className="rounded-lg bg-indigo-100 p-2 text-indigo-600">
-                                                <Users size={19} />
-                                            </div>
-                                            <div>
-                                                <p className="text-sm font-semibold text-slate-800">
-                                                    User Management
-                                                </p>
-                                                <p className="text-xs text-slate-500">
-                                                    Manage users and assign roles
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <ChevronRight size={18} className="text-slate-400 transition group-hover:translate-x-1 group-hover:text-indigo-600" />
-                                    </button>
-                                )}
-
-
-                                <button
-                                    onClick={handleLogout}
-                                    className="group flex w-full items-center justify-between rounded-xl border border-slate-200 p-4 text-left transition hover:border-red-200 hover:bg-red-50"
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className="rounded-lg bg-red-100 p-2 text-red-600">
-                                            <LogOut size={19} />
-                                        </div>
-                                        <div>
-                                            <p className="text-sm font-semibold text-slate-800">
-                                                Logout
-                                            </p>
-                                            <p className="text-xs text-slate-500">
-                                                Sign out of your account
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <ChevronRight size={18} className="text-slate-400 transition group-hover:translate-x-1 group-hover:text-red-600" />
-                                </button>
-
-                            </div>
-
-                        </div>
-
-                    </section>
-
-
-                    {/* Footer */}
-                    <footer className="mt-10 border-t border-slate-200 py-6 text-center text-sm text-slate-400">
-                        © {new Date().getFullYear()} WorkSphere. All rights reserved.
-                    </footer>
-
-                </main>
-
-            </div>
-
+  }, [])
+
+  useEffect(() => {
+    Promise.resolve().then(loadDashboard)
+  }, [loadDashboard])
+
+  const copy = user?.role === 'CLIENT' && !user.client
+    ? { title: 'Join your company workspace', description: 'Request access to your organization to start following projects and working with your team.', primary: 'Request company access', path: '/workspace/join-requests' }
+    : roleCopy[user?.role] || roleCopy.CLIENT
+  const metrics = useMemo(() => metricConfig.filter((metric) => metric.roles.includes(user?.role)), [user])
+  const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || 'there'
+  const recentProjects = projects.slice(0, 4)
+  const recentTasks = tasks.slice(0, 5)
+
+  if (loading) {
+    return <div className="space-y-6"><div className="h-40 animate-pulse rounded-3xl bg-slate-200/70" /><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[1,2,3,4].map((item) => <div key={item} className="h-32 animate-pulse rounded-2xl bg-white" />)}</div></div>
+  }
+
+  return (
+    <div className="space-y-7">
+      <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#142b57] via-[#1d4381] to-[#315ec5] px-6 py-7 text-white shadow-xl shadow-blue-950/10 sm:px-9 sm:py-9">
+        <div className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -right-2 -top-12 h-52 w-52 rounded-full border border-white/10" />
+        <div className="pointer-events-none absolute -bottom-24 right-1/3 h-48 w-48 rounded-full bg-sky-300/10 blur-3xl" />
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-2xl">
+            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-[.17em] text-blue-100"><Sparkles size={13} /> {greeting()}, {displayName}</div>
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">{copy.title}</h2>
+            <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100/80">{copy.description}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={() => loadDashboard(true)} disabled={refreshing} className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-white/15 disabled:opacity-60"><RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} /> Refresh</button>
+            <Link to={copy.path} className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-blue-800 shadow-lg shadow-blue-950/10 transition hover:bg-blue-50">{copy.primary}<ArrowUpRight size={15} /></Link>
+          </div>
         </div>
-    )
+        <div className="relative mt-7 flex flex-wrap gap-x-7 gap-y-2 border-t border-white/15 pt-5 text-[11px] text-blue-100/80">
+          <span className="inline-flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300" /> Workspace is up to date</span>
+          <span className="inline-flex items-center gap-2"><Clock3 size={13} /> {new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}</span>
+        </div>
+      </section>
+
+      {error && <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+
+      <section>
+        <div className="mb-4 flex items-end justify-between gap-3"><div><h3 className="text-base font-bold text-slate-900">Workspace overview</h3><p className="mt-1 text-xs text-slate-500">Key numbers based on your account permissions.</p></div><span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Overview</span></div>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{metrics.map((metric) => <MetricCard key={metric.key} metric={metric} value={stats?.[metric.key]} />)}</div>
+      </section>
+
+      <div className="grid gap-6 2xl:grid-cols-[1.35fr_1fr]">
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_rgba(15,23,42,.03)]">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><h3 className="text-sm font-bold text-slate-900">Recent projects</h3><p className="mt-1 text-[11px] text-slate-500">Projects visible to your account</p></div><Link to="/workspace/projects" className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-800">View all <ArrowUpRight size={14} /></Link></div>
+          {recentProjects.length ? <div className="divide-y divide-slate-100">{recentProjects.map((project) => <Link key={project.id} to="/workspace/projects" className="flex items-center gap-3 px-5 py-4 transition hover:bg-slate-50 sm:px-6"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-700"><FolderKanban size={18} /></span><span className="min-w-0 flex-1"><strong className="block truncate text-xs font-semibold text-slate-800">{project.name}</strong><small className="mt-1 block truncate text-[10px] text-slate-400">{project.client_name || project.client || 'Project'} · {project.deadline ? `Due ${formatDate(project.deadline)}` : 'No deadline set'}</small></span><StatusBadge value={project.status} /></Link>)}</div> : <div className="px-6 py-12 text-center"><FolderKanban size={25} className="mx-auto text-slate-300" /><p className="mt-3 text-xs font-semibold text-slate-600">No projects to show yet</p><p className="mt-1 text-[11px] text-slate-400">Your projects will appear here when available.</p></div>}
+        </section>
+
+        <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_2px_12px_rgba(15,23,42,.03)]">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 sm:px-6"><div><h3 className="text-sm font-bold text-slate-900">Task focus</h3><p className="mt-1 text-[11px] text-slate-500">A quick look at current work</p></div><Link to={user?.role === 'EMPLOYEE' ? '/employee/my-tasks' : '/workspace/tasks'} className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-800">View tasks <ArrowUpRight size={14} /></Link></div>
+          {user?.role === 'CLIENT' ? <div className="px-6 py-10 text-center"><Ticket size={24} className="mx-auto text-slate-300" /><p className="mt-3 text-xs font-semibold text-slate-600">Need a hand?</p><p className="mt-1 text-[11px] text-slate-400">Create or follow a support ticket with your project team.</p><Link to="/workspace/tickets" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">Open support tickets <ArrowUpRight size={14} /></Link></div> : recentTasks.length ? <div className="divide-y divide-slate-100">{recentTasks.map((task) => <Link key={task.id} to={user?.role === 'EMPLOYEE' ? '/employee/my-tasks' : '/workspace/tasks'} className="flex items-center gap-3 px-5 py-3.5 transition hover:bg-slate-50 sm:px-6"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><CheckCircle2 size={17} /></span><span className="min-w-0 flex-1"><strong className="block truncate text-xs font-semibold text-slate-800">{task.title}</strong><small className="mt-1 block text-[10px] text-slate-400">{task.due_date ? `Due ${formatDate(task.due_date)}` : 'No due date'}</small></span><StatusBadge value={task.status} /></Link>)}</div> : <div className="px-6 py-12 text-center"><CheckCircle2 size={25} className="mx-auto text-slate-300" /><p className="mt-3 text-xs font-semibold text-slate-600">No tasks to show</p><p className="mt-1 text-[11px] text-slate-400">New assigned tasks will appear here.</p></div>}
+        </section>
+      </div>
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {(user?.role === 'ADMIN' ? [
+          { label: 'Review project requests', detail: 'Review new client briefs', path: '/workspace/requests', icon: FileText },
+          { label: 'Manage your team', detail: 'Users and access roles', path: '/admin/users', icon: Users },
+          { label: 'Client directory', detail: 'Organizations and contacts', path: '/workspace/clients', icon: BriefcaseBusiness },
+          { label: 'Workspace reports', detail: 'Export business reports', path: '/workspace/reports', icon: TrendingUp },
+        ] : user?.role === 'PROJECT_MANAGER' ? [
+          { label: 'My projects', detail: 'Review project progress', path: '/manager/my-projects', icon: FolderKanban },
+          { label: 'Manage tasks', detail: 'Plan and assign work', path: '/workspace/tasks', icon: CheckCircle2 },
+          { label: 'Track time', detail: 'Review working sessions', path: '/workspace/time', icon: Clock3 },
+          { label: 'Reports', detail: 'Project performance', path: '/workspace/reports', icon: TrendingUp },
+        ] : user?.role === 'EMPLOYEE' ? [
+          { label: 'My tasks', detail: 'Update assigned work', path: '/employee/my-tasks', icon: CheckCircle2 },
+          { label: 'My projects', detail: 'See your project teams', path: '/workspace/projects', icon: FolderKanban },
+          { label: 'Time tracking', detail: 'Record your working time', path: '/workspace/time', icon: Clock3 },
+          { label: 'Notifications', detail: 'Catch up on updates', path: '/workspace/notifications', icon: Ticket },
+        ] : user?.role === 'CLIENT' && !user.client ? [
+          { label: 'Request company access', detail: 'Join your organization workspace', path: '/workspace/join-requests', icon: Users },
+          { label: 'Notifications', detail: 'Read account updates', path: '/workspace/notifications', icon: Ticket },
+          { label: 'My profile', detail: 'Update your account details', path: '/profile', icon: BriefcaseBusiness },
+        ] : [
+          { label: 'My projects', detail: 'Track delivery progress', path: '/workspace/projects', icon: FolderKanban },
+          { label: 'New project request', detail: 'Share a new project brief', path: '/workspace/requests', icon: Plus },
+          { label: 'Support tickets', detail: 'Get help from your team', path: '/workspace/tickets', icon: Ticket },
+          { label: 'Notifications', detail: 'Read project updates', path: '/workspace/notifications', icon: Clock3 },
+        ]).map((item) => {
+          const Icon = item.icon
+          return <Link key={item.label} to={item.path} className="group flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg hover:shadow-slate-200/50"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-50 text-slate-600 transition group-hover:bg-blue-50 group-hover:text-blue-700"><Icon size={18} /></span><span className="min-w-0 flex-1"><strong className="block text-xs font-bold text-slate-800">{item.label}</strong><small className="mt-1 block text-[10px] text-slate-400">{item.detail}</small></span><ArrowUpRight size={15} className="text-slate-300 transition group-hover:text-blue-600" /></Link>
+        })}
+      </section>
+    </div>
+  )
 }
 
 export default Dashboard

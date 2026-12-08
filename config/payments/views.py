@@ -88,6 +88,22 @@ class InitiateEsewaPaymentView(APIView):
 
         project_id = request.data.get("project")
         payment_type = request.data.get("payment_type")
+        gateway = request.data.get("gateway", "ESEWA")
+
+        if gateway not in ("ESEWA", "MOCK"):
+            return Response(
+                {"error": "Invalid payment gateway."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if gateway == "MOCK" and not (
+            settings.DEBUG
+            and getattr(settings, "ENABLE_MOCK_PAYMENTS", False)
+        ):
+            return Response(
+                {"error": "Mock payments are disabled."},
+                status=status.HTTP_404_NOT_FOUND
+            )
 
         if not project_id or not payment_type:
             return Response(
@@ -216,7 +232,24 @@ class InitiateEsewaPaymentView(APIView):
                 project=project,
                 client=request.user,
                 payment_type=payment_type,
-                amount=amount
+                amount=amount,
+                transaction_code="MOCK_PENDING" if gateway == "MOCK" else None,
+            )
+
+        if gateway == "MOCK":
+            return Response(
+                {
+                    "message": "Mock payment created. Ask an Admin to confirm it.",
+                    "payment_id": payment.id,
+                    "project": project.name,
+                    "payment_type": payment.payment_type,
+                    "amount": str(amount),
+                    "status": payment.status,
+                    "gateway": "MOCK",
+                    "mock_payment": True,
+                    "note": "No real money is transferred in mock mode.",
+                },
+                status=status.HTTP_201_CREATED
             )
 
         esewa_data = {
@@ -509,6 +542,125 @@ class EsewaFailureView(APIView):
 
 
 # ==================================================
+# CLIENT-INITIATED PAYMENT STATUS CHECK
+# ==================================================
+
+class VerifyEsewaPaymentView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, payment_id):
+
+        if request.user.role != "CLIENT":
+            return Response(
+                {"error": "Only clients can verify their own payments."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        payment = Payment.objects.filter(
+            id=payment_id,
+            client=request.user
+        ).select_related("project").first()
+
+        if payment is None:
+            return Response(
+                {"error": "Payment transaction not found."},
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        if payment.status == Payment.PaymentStatus.PAID:
+            return Response(
+                {
+                    "message": "Payment is already verified.",
+                    "payment_id": payment.id,
+                    "status": payment.status,
+                },
+                status=status.HTTP_200_OK
+            )
+
+        if payment.status != Payment.PaymentStatus.PENDING:
+            return Response(
+                {
+                    "message": "This transaction is no longer pending.",
+                    "payment_id": payment.id,
+                    "status": payment.status,
+                },
+                status=status.HTTP_200_OK
+            )
+
+        # Always ask eSewa directly. Network errors and unavailable
+        # responses must leave the local transaction pending.
+        esewa_result = verify_esewa_transaction(payment)
+
+        if esewa_result is None:
+            return Response(
+                {
+                    "error": (
+                        "eSewa could not be reached. This payment remains "
+                        "pending; please check again later."
+                    ),
+                    "status": payment.status,
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        esewa_status = esewa_result.get("status")
+
+        with transaction.atomic():
+            payment = Payment.objects.select_for_update().get(id=payment.id)
+
+            if payment.status == Payment.PaymentStatus.PAID:
+                return Response(
+                    {
+                        "message": "Payment is already verified.",
+                        "payment_id": payment.id,
+                        "status": payment.status,
+                    },
+                    status=status.HTTP_200_OK
+                )
+
+            if payment.status != Payment.PaymentStatus.PENDING:
+                return Response(
+                    {
+                        "message": "This transaction is no longer pending.",
+                        "payment_id": payment.id,
+                        "status": payment.status,
+                    },
+                    status=status.HTTP_200_OK
+                )
+
+            if esewa_status == "COMPLETE":
+                payment.mark_as_paid(
+                    transaction_code=esewa_result.get("ref_id")
+                )
+                message = "Payment successfully verified."
+            elif esewa_status in ("NOT_FOUND", "CANCELED"):
+                payment.status = Payment.PaymentStatus.FAILED
+                payment.save(update_fields=["status", "updated_at"])
+                message = (
+                    "eSewa reports that this transaction was not completed. "
+                    "You can now start a new payment."
+                )
+            else:
+                # PENDING, AMBIGUOUS and refund-related states are not
+                # treated as successful or failed automatically.
+                message = (
+                    "eSewa has not confirmed a final payment result yet. "
+                    "Please check again later."
+                )
+
+        return Response(
+            {
+                "message": message,
+                "payment_id": payment.id,
+                "esewa_status": esewa_status,
+                "status": payment.status,
+            },
+            status=status.HTTP_200_OK
+        )
+
+
+# ==================================================
 # DEVELOPMENT-ONLY MOCK PAYMENT VERIFICATION
 # ==================================================
 
@@ -563,6 +715,12 @@ class MockPaymentVerificationView(APIView):
                     {
                         "error": "Only pending payments can be verified."
                     },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if payment.transaction_code != "MOCK_PENDING":
+                return Response(
+                    {"error": "Only mock transactions can be mock-verified."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 

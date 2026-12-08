@@ -15,6 +15,7 @@ import {
     Send,
     Paperclip,
     FileText,
+    Download,
     Activity
 } from 'lucide-react'
 
@@ -57,6 +58,7 @@ function TaskDetail() {
     const [commentsLoading, setCommentsLoading] = useState(true)
     const [postingComment, setPostingComment] = useState(false)
     const [uploadingAttachment, setUploadingAttachment] = useState(false)
+    const [downloadingAttachment, setDownloadingAttachment] = useState(null)
     const [updating, setUpdating] = useState(false)
 
     const [error, setError] = useState('')
@@ -168,6 +170,25 @@ function TaskDetail() {
         }
     }
 
+    const handleDownloadAttachment = async (attachment) => {
+        try {
+            setDownloadingAttachment(attachment.id)
+            setAttachmentError('')
+            const response = await api.get(`tasks/attachments/${attachment.id}/download/`, { responseType: 'blob' })
+            const objectUrl = URL.createObjectURL(response.data)
+            const link = document.createElement('a')
+            link.href = objectUrl
+            link.download = attachment.file_name || `task-attachment-${attachment.id}`
+            document.body.appendChild(link)
+            link.click()
+            link.remove()
+            URL.revokeObjectURL(objectUrl)
+        } catch (err) {
+            setAttachmentError(err.response?.data?.detail || 'Unable to download this attachment.')
+        } finally {
+            setDownloadingAttachment(null)
+        }
+    }
     const handlePostComment = async (e) => {
         e.preventDefault()
 
@@ -277,7 +298,7 @@ function TaskDetail() {
 
     if (loading) {
         return (
-            <div className="min-h-screen flex items-center justify-center">
+            <div className="flex min-h-[40vh] items-center justify-center">
                 <RefreshCw className="animate-spin text-indigo-600" size={32} />
             </div>
         )
@@ -285,7 +306,7 @@ function TaskDetail() {
 
     if (error && !task) {
         return (
-            <div className="min-h-screen flex flex-col items-center justify-center p-6">
+            <div className="flex min-h-[40vh] flex-col items-center justify-center p-6">
                 <AlertCircle size={40} className="text-red-500 mb-4" />
                 <p className="text-slate-700 mb-4">{error}</p>
                 <button
@@ -303,8 +324,8 @@ function TaskDetail() {
     const allowedStatuses = getAllowedStatuses()
 
     return (
-        <div className="min-h-screen bg-slate-50 p-4 md:p-8">
-            <div className="max-w-5xl mx-auto">
+        <div className="mx-auto max-w-5xl space-y-6">
+            <div className="space-y-6">
 
                 <button
                     onClick={() => navigate(-1)}
@@ -432,11 +453,11 @@ function TaskDetail() {
                         {attachmentError && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{attachmentError}</p>}
                         <div className="mt-4 space-y-2">
                             {attachments.map(attachment => (
-                                <a key={attachment.id} href={attachment.file} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-xl border border-slate-100 p-3 text-sm text-slate-700 hover:bg-slate-50">
+                                <button type="button" key={attachment.id} onClick={() => handleDownloadAttachment(attachment)} disabled={downloadingAttachment === attachment.id} className="flex w-full items-center gap-3 rounded-xl border border-slate-100 p-3 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                                     <FileText size={17} className="shrink-0 text-blue-600" />
-                                    <span className="min-w-0 flex-1 truncate">{attachment.file?.split('/').pop() || `Attachment #${attachment.id}`}</span>
-                                    <span className="text-xs text-slate-400">{attachment.uploaded_by || ''}</span>
-                                </a>
+                                    <span className="min-w-0 flex-1 truncate">{attachment.file_name || `Attachment #${attachment.id}`}</span>
+                                    <span className="inline-flex items-center gap-1 text-xs text-slate-400"><Download size={13} />{downloadingAttachment === attachment.id ? 'Preparing…' : 'Download'}</span>
+                                </button>
                             ))}
                             {attachments.length === 0 && !attachmentError && <p className="py-3 text-sm text-slate-400">No files have been added to this task.</p>}
                         </div>

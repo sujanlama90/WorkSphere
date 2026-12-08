@@ -9,7 +9,6 @@ import {
     FolderKanban,
     AlertCircle,
     RefreshCw,
-    ArrowLeft,
     CheckCircle2,
     Clock3,
     Eye,
@@ -17,6 +16,21 @@ import {
 } from 'lucide-react'
 
 import api from '../../api/axios'
+
+const fetchAllPages = async (endpoint) => {
+    const items = []
+    let next = endpoint
+    while (next) {
+        const response = await api.get(next)
+        if (Array.isArray(response.data)) {
+            items.push(...response.data)
+            break
+        }
+        items.push(...(response.data?.results || []))
+        next = response.data?.next || null
+    }
+    return items
+}
 
 const statusStyles = {
     TODO: 'bg-slate-100 text-slate-700',
@@ -56,10 +70,7 @@ function MyTasks() {
         setError('')
 
         try {
-            const response = await api.get('tasks/')
-            const data = response.data
-
-            setTasks(Array.isArray(data) ? data : data.results || [])
+            setTasks(await fetchAllPages('tasks/'))
         } catch (err) {
             if (err.response?.status === 401) {
                 setError('Your session has expired. Please login again.')
@@ -157,43 +168,14 @@ function MyTasks() {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50">
+        <div className="space-y-6">
 
-            {/* Header */}
-            <header className="border-b border-slate-200 bg-white">
-                <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
+            <div className="space-y-6">
+                <section className="flex flex-wrap items-end justify-between gap-4">
+                    <div><p className="mb-2 text-[10px] font-bold uppercase tracking-[.18em] text-blue-700">Personal workspace</p><h2 className="text-2xl font-bold tracking-tight text-slate-950">My tasks</h2><p className="mt-1 text-sm text-slate-500">View and track the work assigned to you.</p></div>
+                    <button onClick={fetchTasks} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"><RefreshCw size={15} /> Refresh</button>
+                </section>
 
-                    <div className="flex items-center gap-3">
-                        <button
-                            onClick={() => navigate('/dashboard')}
-                            className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"
-                            title="Back to Dashboard"
-                        >
-                            <ArrowLeft size={21} />
-                        </button>
-
-                        <div>
-                            <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">
-                                My Tasks
-                            </h1>
-                            <p className="mt-1 text-sm text-slate-500">
-                                View and track your assigned tasks.
-                            </p>
-                        </div>
-                    </div>
-
-                    <button
-                        onClick={fetchTasks}
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-                    >
-                        <RefreshCw size={16} />
-                        <span className="hidden sm:inline">Refresh</span>
-                    </button>
-
-                </div>
-            </header>
-
-            <main className="mx-auto max-w-7xl p-5 sm:p-8">
 
                 {/* Summary Cards */}
                 <section className="mb-8 grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -412,7 +394,7 @@ function MyTasks() {
                     © {new Date().getFullYear()} WorkSphere. All rights reserved.
                 </footer>
 
-            </main>
+            </div>
         </div>
     )
 }

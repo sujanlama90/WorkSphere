@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, NavLink, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   Activity,
-  AlertCircle,
-  ArrowLeft,
-  Bell,
   BriefcaseBusiness,
+  AlertCircle,
+  Bell,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -13,9 +12,6 @@ import {
   Download,
   FileText,
   FolderKanban,
-  LifeBuoy,
-  LogOut,
-  Menu,
   Plus,
   RefreshCw,
   Search,
@@ -26,17 +22,17 @@ import {
 } from 'lucide-react'
 import api from '../api/axios'
 
-const navigation = [
-  { section: 'clients', label: 'Clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
-  { section: 'join-requests', label: 'Company access', icon: Users, roles: ['ADMIN', 'CLIENT'] },
-  { section: 'projects', label: 'Projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'requests', label: 'Project requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
-  { section: 'tasks', label: 'Tasks', icon: CheckCircle2, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'tickets', label: 'Support tickets', icon: Ticket, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'notifications', label: 'Notifications', icon: Bell, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
-  { section: 'time', label: 'Time tracking', icon: Clock3, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
-  { section: 'reports', label: 'Reports', icon: FileText, roles: ['ADMIN', 'PROJECT_MANAGER'] },
-  { section: 'activity', label: 'Activity log', icon: Activity, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+const workspaceSections = [
+  { section: 'clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { section: 'join-requests', icon: Users, roles: ['ADMIN', 'CLIENT'] },
+  { section: 'projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
+  { section: 'tasks', icon: CheckCircle2, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'tickets', icon: Ticket, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'notifications', icon: Bell, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'time', icon: Clock3, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE'] },
+  { section: 'reports', icon: FileText, roles: ['ADMIN', 'PROJECT_MANAGER'] },
+  { section: 'activity', icon: Activity, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
 ]
 
 const statusOptions = {
@@ -66,6 +62,21 @@ const listData = (data) => {
   if (Array.isArray(data)) return data
   if (Array.isArray(data?.results)) return data.results
   return []
+}
+
+const fetchAllPages = async (endpoint) => {
+  const items = []
+  let next = endpoint
+  while (next) {
+    const response = await api.get(next)
+    if (Array.isArray(response.data)) {
+      items.push(...response.data)
+      break
+    }
+    items.push(...(response.data?.results || []))
+    next = response.data?.next || null
+  }
+  return items
 }
 
 const displayStatus = (value) => (value || 'UNKNOWN').replaceAll('_', ' ')
@@ -100,7 +111,6 @@ function Workspace() {
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState(null)
   const [form, setForm] = useState({})
-  const [mobileNav, setMobileNav] = useState(false)
   const [commentTicket, setCommentTicket] = useState(null)
   const [ticketComments, setTicketComments] = useState([])
   const [ticketAttachments, setTicketAttachments] = useState([])
@@ -111,16 +121,13 @@ function Workspace() {
   const [reviewStatus, setReviewStatus] = useState('')
   const [reviewFeedback, setReviewFeedback] = useState('')
   const [reviewManager, setReviewManager] = useState('')
+  const [reviewAmount, setReviewAmount] = useState('')
+  const [reviewAdvance, setReviewAdvance] = useState('30.00')
   const [resubmitTarget, setResubmitTarget] = useState(null)
   const [resubmitText, setResubmitText] = useState('')
   const [joinReviewTarget, setJoinReviewTarget] = useState(null)
   const [joinReviewStatus, setJoinReviewStatus] = useState('')
   const [joinReviewFeedback, setJoinReviewFeedback] = useState('')
-
-  const visibleNavigation = useMemo(
-    () => navigation.filter((item) => item.roles.includes(user?.role)),
-    [user],
-  )
 
   const loadSection = useCallback(async () => {
     if (!user) return
@@ -134,7 +141,7 @@ function Workspace() {
         requests: 'projects/requests/',
         tasks: 'tasks/',
         tickets: 'tickets/tickets/',
-        notifications: 'notifications/notifications/',
+        notifications: 'notifications/',
         time: 'time-tracking/history/',
         activity: 'audit-logs/',
       }
@@ -152,24 +159,24 @@ function Workspace() {
       if (section === 'clients') setClients(items)
       if (section === 'time') {
         setActiveTimer(items.find((entry) => !entry.end_time) || null)
-        const taskResponse = await api.get('tasks/')
-        setTimeTasks(listData(taskResponse.data))
+        setTimeTasks(await fetchAllPages('tasks/'))
+      }
+
+      if (section === 'join-requests' && user.role === 'CLIENT') {
+        setClients(await fetchAllPages('clients/clients/'))
       }
 
       if (section === 'tasks' || section === 'tickets') {
-        const projectResponse = await api.get('projects/')
-        setProjects(listData(projectResponse.data))
+        setProjects(await fetchAllPages('projects/'))
       }
 
       if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'tasks', 'tickets'].includes(section)) {
-        const clientResponse = await api.get('clients/clients/')
-        setClients(listData(clientResponse.data))
+        setClients(await fetchAllPages('clients/clients/'))
       }
 
-      if (user.role === 'ADMIN' && ['projects', 'tasks', 'tickets', 'requests'].includes(section)) {
+      if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'tasks', 'tickets', 'requests'].includes(section)) {
         try {
-          const userResponse = await api.get('auth/users/')
-          setUsers(listData(userResponse.data))
+          setUsers(await fetchAllPages('auth/users/'))
         } catch {
           setUsers([])
         }
@@ -203,21 +210,42 @@ function Workspace() {
     return () => { active = false }
   }, [loadSection, user])
 
-  const logout = () => {
-    localStorage.removeItem('access_token')
-    localStorage.removeItem('refresh_token')
-    navigate('/login', { replace: true })
-  }
+  // Keep notifications fresh while the page is open, and refresh when the
+  // user returns to the tab. Background refreshes do not trigger the page loader.
+  useEffect(() => {
+    if (!user || section !== 'notifications') return undefined
+    let active = true
+    let inFlight = false
 
-  const resetSectionUI = () => {
-    setMobileNav(false)
-    setQuery('')
-    setFilter('ALL')
-    setNotice('')
-    setError('')
-    setFormOpen(false)
-    setCommentTicket(null)
-  }
+    const refreshNotifications = async () => {
+      if (!active || inFlight || document.visibilityState === 'hidden') return
+      inFlight = true
+      try {
+        const response = await api.get('notifications/')
+        if (active) setData(listData(response.data))
+      } catch {
+        // Keep the last successfully loaded notifications if a background
+        // refresh temporarily fails.
+      } finally {
+        inFlight = false
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshNotifications()
+    }
+
+    window.addEventListener('focus', refreshNotifications)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    const intervalId = window.setInterval(refreshNotifications, 20000)
+
+    return () => {
+      active = false
+      window.removeEventListener('focus', refreshNotifications)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.clearInterval(intervalId)
+    }
+  }, [section, user])
 
   const openForm = (item = null) => {
     setEditing(item)
@@ -227,7 +255,7 @@ function Workspace() {
       clients: { name: '', contact_person: '', email: '', phone: '', address: '', description: '', is_active: true },
       projects: {
         name: '', description: '', project_type: 'OTHER', client: '', project_manager: user?.role === 'PROJECT_MANAGER' ? user.id : '',
-        start_date: '', deadline: '', status: 'PLANNING', priority: 'MEDIUM',
+        start_date: '', deadline: '', status: 'PLANNING', priority: 'MEDIUM', total_amount: '0.00', advance_percentage: '30.00',
       },
       tasks: { project: '', title: '', description: '', assigned_to: '', due_date: '', status: 'TODO', priority: 'MEDIUM' },
       tickets: { project: '', title: '', description: '', assigned_to: '', status: 'OPEN', priority: 'MEDIUM' },
@@ -263,7 +291,10 @@ function Workspace() {
       if (section === 'tickets' && !payload.assigned_to) delete payload.assigned_to
       if (section === 'projects' && !payload.employees) delete payload.employees
       if (['projects', 'tasks', 'tickets'].includes(section)) {
-        for (const field of ['client', 'project_manager', 'project', 'assigned_to']) {
+        if (section === 'projects' && Array.isArray(payload.employees)) {
+        payload.employees = payload.employees.map(Number)
+      }
+      for (const field of ['client', 'project_manager', 'project', 'assigned_to']) {
           if (payload[field] !== undefined && payload[field] !== '') {
             payload[field] = Number(payload[field])
           }
@@ -326,7 +357,7 @@ function Workspace() {
 
   const markRead = async (item) => {
     try {
-      const response = await api.patch(`notifications/notifications/${item.id}/`, { is_read: true })
+      const response = await api.patch(`notifications/${item.id}/`, { is_read: true })
       setData((current) => current.map((entry) => entry.id === item.id ? response.data : entry))
     } catch (requestError) {
       setError(errorMessage(requestError))
@@ -402,6 +433,8 @@ function Workspace() {
     setReviewStatus(decision)
     setReviewFeedback('')
     setReviewManager('')
+    setReviewAmount('')
+    setReviewAdvance('30.00')
   }
 
   const reviewRequest = async (event) => {
@@ -413,7 +446,11 @@ function Workspace() {
     }
     try {
       const payload = { status: reviewStatus, admin_feedback: reviewFeedback.trim() }
-      if (reviewStatus === 'APPROVED') payload.project_manager = Number(reviewManager)
+      if (reviewStatus === 'APPROVED') {
+        payload.project_manager = Number(reviewManager)
+        payload.total_amount = reviewAmount
+        payload.advance_percentage = reviewAdvance
+      }
       await api.post(`projects/requests/${reviewTarget.id}/review/`, payload)
       setReviewTarget(null)
       setNotice('Request reviewed.')
@@ -517,9 +554,9 @@ function Workspace() {
     return <LoadingState label="Loading your workspace..." />
   }
 
-  const activeSection = visibleNavigation.find((item) => item.section === section)
-  if (!activeSection && section !== 'reports') {
-    return <main className="p-8"><p>This section is not available for your account.</p><Link className="text-blue-700" to="/dashboard">Return to dashboard</Link></main>
+  const activeSection = workspaceSections.find((item) => item.section === section && item.roles.includes(user.role))
+  if (!activeSection) {
+    return <div className="p-8"><p>This section is not available for your account.</p><Link className="text-blue-700" to="/dashboard">Return to dashboard</Link></div>
   }
   const PageIcon = activeSection?.icon || FileText
   const hasPendingJoinRequest = section === 'join-requests' && data.some((item) => item.status === 'PENDING')
@@ -539,56 +576,9 @@ function Workspace() {
   )
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {mobileNav && <button aria-label="Close menu" onClick={() => setMobileNav(false)} className="fixed inset-0 z-40 bg-slate-950/50 lg:hidden" />}
-      <aside className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-slate-950 text-white transition-transform lg:translate-x-0 ${mobileNav ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-6">
-          <Link to="/dashboard" className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-600"><BriefcaseBusiness size={21} /></span>
-            <span><strong className="block leading-tight">WorkSphere</strong><small className="text-xs text-slate-400">Team workspace</small></span>
-          </Link>
-          <button onClick={() => setMobileNav(false)} className="text-slate-400 lg:hidden" aria-label="Close navigation"><X size={20} /></button>
-        </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-4 py-6">
-          <p className="mb-3 px-3 text-[11px] font-bold uppercase tracking-[.18em] text-slate-500">Workspace</p>
-          <NavLink to="/dashboard" className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`} onClick={resetSectionUI}>
-            <BriefcaseBusiness size={18} /> Overview
-          </NavLink>
-          {visibleNavigation.map((item) => {
-            const Icon = item.icon
-            return <NavLink key={item.section} to={`/workspace/${item.section}`} className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`} onClick={resetSectionUI}>
-              <Icon size={18} />{item.label}
-            </NavLink>
-          })}
-          {user.role === 'ADMIN' && <NavLink to="/admin/users" className={({ isActive }) => `nav-item ${isActive ? 'nav-item-active' : ''}`} onClick={resetSectionUI}><Users size={18} />User management</NavLink>}
-          <div className="my-6 border-t border-white/10" />
-          <NavLink to="/profile" className="nav-item" onClick={resetSectionUI}><Users size={18} />My profile</NavLink>
-          <NavLink to="/change-password" className="nav-item" onClick={resetSectionUI}><LifeBuoy size={18} />Account security</NavLink>
-        </nav>
-        <div className="border-t border-white/10 p-4">
-          <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-blue-500 font-bold">{(user.first_name || user.username || 'U')[0].toUpperCase()}</span>
-            <span className="min-w-0 flex-1"><strong className="block truncate text-sm">{user.first_name || user.username}</strong><small className="block truncate text-xs text-slate-400">{displayStatus(user.role)}</small></span>
-            <button onClick={logout} className="rounded-lg p-2 text-slate-400 hover:bg-white/10 hover:text-white" title="Sign out"><LogOut size={17} /></button>
-          </div>
-        </div>
-      </aside>
+    <div className="space-y-6">
+      <div className="mx-auto max-w-[1440px] space-y-6">
 
-      <div className="min-h-screen lg:pl-72">
-        <header className="sticky top-0 z-30 flex min-h-[76px] items-center justify-between border-b border-slate-200 bg-white/90 px-5 backdrop-blur-md sm:px-8">
-          <div className="flex items-center gap-3">
-            <button onClick={() => setMobileNav(true)} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" aria-label="Open navigation"><Menu size={21} /></button>
-            <Link to="/dashboard" className="hidden items-center gap-1 text-sm text-slate-400 hover:text-slate-700 sm:flex"><ArrowLeft size={15} />Overview</Link>
-            <span className="hidden h-5 border-l border-slate-200 sm:block" />
-            <div><p className="text-xs font-medium text-slate-400">WORKSPACE / {displayStatus(section)}</p><h1 className="text-lg font-bold">{sectionTitles[section] || 'Workspace'}</h1></div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={loadSection} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /><span className="hidden sm:inline">Refresh</span></button>
-            {canCreate && <button onClick={() => openForm()} className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={17} /><span className="hidden sm:inline">{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</span><span className="sm:hidden">New</span></button>}
-          </div>
-        </header>
-
-        <main className="mx-auto max-w-[1440px] space-y-6 p-5 sm:p-8">
           <section className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <div className="mb-2 inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-700"><PageIcon size={14} />{displayStatus(user.role)}</div>
@@ -597,6 +587,8 @@ function Workspace() {
             </div>
             {['clients', 'join-requests', 'projects', 'requests', 'tasks', 'tickets', 'notifications', 'activity'].includes(section) && (
               <div className="flex flex-wrap gap-2">
+                <button onClick={loadSection} disabled={loading} className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+                {canCreate && <button onClick={() => openForm()} className="inline-flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-sm hover:bg-blue-700"><Plus size={15} />{section === 'requests' ? 'New request' : section === 'join-requests' ? 'Request to join' : `New ${section === 'clients' ? 'client' : section === 'projects' ? 'project' : section === 'tasks' ? 'task' : 'ticket'}`}</button>}
                 <label className="relative">
                   <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search..." className="h-10 w-52 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10" />
@@ -623,7 +615,6 @@ function Workspace() {
               {section === 'activity' && <ActivityView items={filteredData} />}
             </>
           )}
-        </main>
       </div>
 
       {formOpen && <Modal title={`${editing ? 'Edit' : 'Create'} ${sectionTitles[section]?.replace(/s$/, '') || 'item'}`} onClose={() => setFormOpen(false)}>
@@ -648,7 +639,11 @@ function Workspace() {
 
       {reviewTarget && <Modal title="Review project request" subtitle={reviewTarget.name} onClose={() => setReviewTarget(null)}>
         <form onSubmit={reviewRequest} className="space-y-4">
-          {reviewStatus === 'APPROVED' ? <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project manager *</span><select required value={reviewManager} onChange={(event) => setReviewManager(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="">Select a manager</option>{users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => <option key={item.id} value={item.id}>{item.first_name ? `${item.first_name} ${item.last_name}` : item.username}</option>)}</select></label> : <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Feedback for the client *</span><textarea required rows={4} value={reviewFeedback} onChange={(event) => setReviewFeedback(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Explain what is needed or why the request was declined." /></label>}
+          {reviewStatus === 'APPROVED' ? <>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project manager *</span><select required value={reviewManager} onChange={(event) => setReviewManager(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="">Select a manager</option>{users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => <option key={item.id} value={item.id}>{item.first_name ? `${item.first_name} ${item.last_name}` : item.username}</option>)}</select></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project amount (NPR) *</span><input required type="number" min="0.01" step="0.01" value={reviewAmount} onChange={(event) => setReviewAmount(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Enter agreed project amount" /></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Advance payment (%) *</span><input required type="number" min="0.01" max="99.99" step="0.01" value={reviewAdvance} onChange={(event) => setReviewAdvance(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+          </> : <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Feedback for the client *</span><textarea required rows={4} value={reviewFeedback} onChange={(event) => setReviewFeedback(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Explain what is needed or why the request was declined." /></label>}
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setReviewTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Cancel</button><button className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">{reviewStatus === 'APPROVED' ? 'Approve request' : reviewStatus === 'REJECTED' ? 'Reject request' : 'Request information'}</button></div>
         </form>
       </Modal>}
@@ -752,7 +747,12 @@ function TicketsView({ items, projects, role, onEdit, onDelete, onStatus, onComm
 }
 
 function NotificationsView({ items, onRead }) {
-  return <div className="space-y-3">{items.map((item) => <article key={item.id} className={`flex gap-4 rounded-2xl border p-4 ${item.is_read ? 'border-slate-200 bg-white' : 'border-blue-100 bg-blue-50/60'}`}><span className={`mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${item.is_read ? 'bg-slate-100 text-slate-500' : 'bg-blue-100 text-blue-700'}`}><Bell size={17} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.title}</h3><StatusPill value={item.notification_type} /></div><p className="mt-1 text-sm leading-6 text-slate-600">{item.message}</p><p className="mt-2 text-xs text-slate-400">{item.actor ? `From ${item.actor} · ` : ''}{formatDate(item.created_at)}</p></div>{!item.is_read && <button onClick={() => onRead(item)} className="self-start rounded-lg p-2 text-blue-700 hover:bg-blue-100" title="Mark as read"><Check size={17} /></button>}</article>)}<EmptyState show={!items.length} title="You're all caught up" body="New workspace updates will appear here." /></div>
+  return <div className="space-y-3">{items.map((item) => {
+    const actorLabel = typeof item.actor === 'string'
+      ? item.actor
+      : item.actor?.full_name || item.actor?.username || item.actor?.name || item.actor_display || 'System'
+    return <article key={item.id} className={`flex gap-4 rounded-2xl border p-4 ${item.is_read ? 'border-slate-200 bg-white' : 'border-blue-100 bg-blue-50/60'}`}><span className={`mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${item.is_read ? 'bg-slate-100 text-slate-500' : 'bg-blue-100 text-blue-700'}`}><Bell size={17} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{item.title || 'Workspace update'}</h3><StatusPill value={item.notification_type || 'UPDATE'} /></div><p className="mt-1 text-sm leading-6 text-slate-600">{item.message}</p><p className="mt-2 text-xs text-slate-400">From {actorLabel} · {formatDate(item.created_at)}</p></div>{!item.is_read && <button onClick={() => onRead(item)} className="self-start rounded-lg p-2 text-blue-700 hover:bg-blue-100" title="Mark as read"><Check size={17} /></button>}</article>
+  })}<EmptyState show={!items.length} title="You're all caught up" body="New workspace updates will appear here." /></div>
 }
 
 function TimeView({ items, tasks, activeTimer, form, setForm, onStart, onStop }) {
@@ -776,10 +776,10 @@ function ActivityView({ items }) {
 }
 
 function ResourceFields({ section, form, setForm, projects, clients, users, role, editing }) {
-  const field = (name, label, type = 'text', options = null, required = false, hint = '') => <label key={name} className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}{required && <span className="text-red-500"> *</span>}</span>{options ? <select required={required} value={form[name] ?? ''} disabled={editing && name === 'project'} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm disabled:bg-slate-100"><option value="">Select {label.toLowerCase()}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : type === 'textarea' ? <textarea required={required} rows={3} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /> : <input required={required} type={type} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />}{hint && <small className="mt-1 block text-xs text-slate-400">{hint}</small>}</label>
-  const clientOptions = clients.filter((item) => item.is_active).map((item) => ({ value: item.id, label: item.name }))
+  const field = (name, label, type = 'text', options = null, required = false, hint = '') => <label key={name} className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}{required && <span className="text-red-500"> *</span>}</span>{options ? <select required={required} value={form[name] ?? ''} disabled={editing && name === 'project'} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm disabled:bg-slate-100"><option value="">Select {label.toLowerCase()}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select> : type === 'textarea' ? <textarea required={required} rows={3} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /> : <input required={required} type={type} min={type === 'number' ? (name === 'advance_percentage' ? '0.01' : '0') : undefined} max={name === 'advance_percentage' ? '100' : undefined} step={type === 'number' ? '0.01' : undefined} value={form[name] ?? ''} onChange={(event) => setForm((value) => ({ ...value, [name]: event.target.value }))} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />}{hint && <small className="mt-1 block text-xs text-slate-400">{hint}</small>}</label>
+  const clientOptions = clients.filter((item) => item.is_active !== false).map((item) => ({ value: item.id, label: item.name }))
   const projectOptions = projects.map((item) => ({ value: item.id, label: item.name }))
-  const employeeOptions = users.filter((item) => ['EMPLOYEE', 'PROJECT_MANAGER'].includes(item.role) && item.is_active).map((item) => ({ value: item.id, label: `${item.first_name || item.username} · ${displayStatus(item.role)}` }))
+  const employeeOptions = users.filter((item) => (role === 'PROJECT_MANAGER' || item.role === 'EMPLOYEE') && item.is_active !== false).map((item) => ({ value: item.id, label: `${item.first_name ? `${item.first_name} ${item.last_name || ''}`.trim() : item.username}` }))
   const statusFields = (key) => statusOptions[key].map((value) => ({ value, label: displayStatus(value) }))
   const priorityFields = priorityOptions.map((value) => ({ value, label: displayStatus(value) }))
   const projectTypeFields = [
@@ -792,10 +792,10 @@ function ResourceFields({ section, form, setForm, projects, clients, users, role
   ]
 
   if (section === 'clients') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Organization name', 'text', null, true)}{field('contact_person', 'Contact person')}{field('email', 'Email', 'email')}{field('phone', 'Phone')}{field('address', 'Address', 'textarea')}{field('description', 'Notes', 'textarea')}{editing && field('is_active', 'Account status', 'text', [{ value: true, label: 'Active' }, { value: false, label: 'Inactive' }])}</div>
-  if (section === 'join-requests') return <div className="space-y-3">{field('client', 'Company ID', 'number', null, true, 'Enter the company ID supplied by your company administrator.')}</div>
-  if (section === 'projects') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('client', 'Client', 'text', clientOptions, true)}{role === 'ADMIN' && field('project_manager', 'Project manager', 'text', users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => ({ value: item.id, label: item.first_name ? `${item.first_name} ${item.last_name}` : item.username })), true)}{field('start_date', 'Start date', 'date', null, true)}{field('deadline', 'Deadline', 'date', null, true)}{field('status', 'Status', 'text', statusFields('projects'))}{field('priority', 'Priority', 'text', priorityFields)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
-  if (section === 'tasks') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Task title', 'text', null, true)}{field('due_date', 'Due date', 'date', null, true)}{field('status', 'Status', 'text', statusFields('tasks'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('assigned_to', 'Employee (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
-  if (section === 'tickets') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Ticket title', 'text', null, true)}{field('status', 'Status', 'text', statusFields('tickets'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('assigned_to', 'Assign to (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea', null, true)}</div></div>
+  if (section === 'join-requests') return <div className="space-y-3">{field('client', 'Company', 'text', clientOptions, true, 'Choose your company from the active organization list.')}</div>
+  if (section === 'projects') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('client', 'Client', 'text', clientOptions, true)}{role === 'ADMIN' && field('project_manager', 'Project manager', 'text', users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => ({ value: item.id, label: item.first_name ? `${item.first_name} ${item.last_name}` : item.username })), true)}{field('start_date', 'Start date', 'date', null, true)}{field('deadline', 'Deadline', 'date', null, true)}{field('status', 'Status', 'text', statusFields('projects'))}{field('priority', 'Priority', 'text', priorityFields)}{role === 'ADMIN' && field('total_amount', 'Project amount (NPR)', 'number', null, true, 'Set the agreed project amount. Enter 0 if this project is not billable.')}{role === 'ADMIN' && field('advance_percentage', 'Advance payment (%)', 'number', null, true, 'Percentage requested before work begins. Use a value above 0 and up to 100.')}{role === 'PROJECT_MANAGER' && editing && <label className="block sm:col-span-2"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Assign employees to this project</span><select multiple value={(form.employees || []).map(String)} onChange={(event) => setForm((value) => ({ ...value, employees: Array.from(event.target.selectedOptions, (option) => Number(option.value)) }))} className="min-h-36 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">{employeeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select><small className="mt-1 block text-xs text-slate-400">Select one or more active employees. Hold Command (Mac) or Ctrl (Windows) to select multiple employees.</small></label>}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
+  if (section === 'tasks') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Task title', 'text', null, true)}{field('due_date', 'Due date', 'date', null, true)}{field('status', 'Status', 'text', statusFields('tasks'))}{field('priority', 'Priority', 'text', priorityFields)}{['ADMIN', 'PROJECT_MANAGER'].includes(role) && field('assigned_to', 'Assign employee (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea')}</div></div>
+  if (section === 'tickets') return <div className="grid gap-3 sm:grid-cols-2">{!editing && field('project', 'Project', 'text', projectOptions, true)}{field('title', 'Ticket title', 'text', null, true)}{field('status', 'Status', 'text', statusFields('tickets'))}{field('priority', 'Priority', 'text', priorityFields)}{['ADMIN', 'PROJECT_MANAGER'].includes(role) && field('assigned_to', 'Assign to (optional)', 'text', employeeOptions)}<div className="sm:col-span-2">{field('description', 'Description', 'textarea', null, true)}</div></div>
   if (section === 'requests') return <div className="grid gap-3 sm:grid-cols-2">{field('name', 'Project name', 'text', null, true)}{field('project_type', 'Project type', 'text', projectTypeFields, true)}{field('expected_start_date', 'Expected start', 'date', null, true)}{field('expected_deadline', 'Expected deadline', 'date', null, true)}<div className="sm:col-span-2">{field('description', 'Project overview', 'textarea', null, true)}{field('requirements', 'Requirements', 'textarea')}</div></div>
   return null
 }
@@ -803,7 +803,7 @@ function ResourceFields({ section, form, setForm, projects, clients, users, role
 function StatusPill({ value }) {
   const normalized = value || 'UNKNOWN'
   const color = ['COMPLETED', 'RESOLVED', 'APPROVED', 'ACTIVE', 'LOW'].includes(normalized) ? 'bg-emerald-50 text-emerald-700' :
-    ['IN_PROGRESS', 'PLANNING', 'PENDING', 'MEDIUM', 'PROJECT'].includes(normalized) ? 'bg-blue-50 text-blue-700' :
+    ['IN_PROGRESS', 'PLANNING', 'PENDING', 'MEDIUM', 'PROJECT', 'UPDATE'].includes(normalized) ? 'bg-blue-50 text-blue-700' :
       ['URGENT', 'REJECTED', 'CANCELLED', 'INACTIVE'].includes(normalized) ? 'bg-red-50 text-red-700' :
         ['HIGH', 'NEEDS_INFORMATION', 'IN_REVIEW', 'ON_HOLD'].includes(normalized) ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'
   return <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${color}`}>{displayStatus(normalized)}</span>
