@@ -8,6 +8,7 @@ from .views import (
     EsewaSuccessView,
     EsewaFailureView,
     MockPaymentVerificationView,
+    VerifyEsewaPaymentView,
     esewa_test_page,
 )
 
@@ -39,6 +40,13 @@ urlpatterns = [
         'esewa/failure/',
         EsewaFailureView.as_view(),
         name='esewa-failure'
+    ),
+
+    # Client checks the latest status of their pending eSewa transaction
+    path(
+        '<int:payment_id>/verify/',
+        VerifyEsewaPaymentView.as_view(),
+        name='verify-esewa-payment'
     ),
 
     # Development-only Mock Payment Verification
