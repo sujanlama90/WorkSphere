@@ -20,9 +20,9 @@ class DashboardView(APIView):
         # Admin Dashboard
         if user.role == 'ADMIN':
 
-            projects = Project.objects.all()
+            projects = Project.objects.filter(is_archived=False)
 
-            tasks = Task.objects.all()
+            tasks = Task.objects.filter(project__is_archived=False)
 
             total_clients = Client.objects.count()
 
@@ -40,11 +40,13 @@ class DashboardView(APIView):
         elif user.role == 'PROJECT_MANAGER':
 
             projects = Project.objects.filter(
-                project_manager=user
+                project_manager=user,
+                is_archived=False
             )
 
             tasks = Task.objects.filter(
-                project__project_manager=user
+                project__project_manager=user,
+                project__is_archived=False
             )
 
             total_clients = projects.values(
@@ -63,11 +65,13 @@ class DashboardView(APIView):
         elif user.role == 'EMPLOYEE':
 
             projects = Project.objects.filter(
-                employees=user
+                employees=user,
+                is_archived=False
             )
 
             tasks = Task.objects.filter(
-                assigned_to=user
+                assigned_to=user,
+                project__is_archived=False
             )
 
             total_clients = projects.values(
@@ -84,11 +88,13 @@ class DashboardView(APIView):
         elif user.role == 'CLIENT':
 
             projects = Project.objects.filter(
-                client=user.client
+                client=user.client,
+                is_archived=False
             )
 
             tasks = Task.objects.filter(
-                project__client=user.client
+                project__client=user.client,
+                project__is_archived=False
             )
 
             total_clients = 1
