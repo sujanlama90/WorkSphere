@@ -180,6 +180,7 @@ class TicketAttachmentPermission(BasePermission):
         'update',
         'partial_update',
         'destroy',
+        'download',
     ]
 
     def has_permission(self, request, view):

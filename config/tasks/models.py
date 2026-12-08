@@ -3,6 +3,7 @@ from django.db import models
 
 from projects.models import Project
 from accounts.models import User
+from projects.storage import private_deliverable_storage
 
 
 class Task(models.Model):
@@ -125,7 +126,8 @@ class TaskAttachment(models.Model):
     )
 
     file = models.FileField(
-        upload_to='task_attachments/'
+        upload_to='task_attachments/',
+        storage=private_deliverable_storage
     )
 
     uploaded_at = models.DateTimeField(auto_now_add=True)

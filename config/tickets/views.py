@@ -1,13 +1,17 @@
 
+import os
+
 from datetime import timedelta
 
 from django.db import transaction
+from django.http import FileResponse
 from django.utils import timezone
 
 from rest_framework.viewsets import ModelViewSet
 from rest_framework import generics, serializers
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, NotFound
+from rest_framework.decorators import action
 
 from .models import (
     Ticket,
@@ -544,6 +548,28 @@ class TicketAttachmentViewSet(ModelViewSet):
             ).order_by('-uploaded_at')
 
         return queryset.none()
+
+    @action(detail=True, methods=['get'], url_path='download')
+    def download(self, request, pk=None):
+        attachment = self.get_object()
+
+        if not attachment.file:
+            raise NotFound('Ticket attachment file not found.')
+
+        try:
+            file_handle = attachment.file.open('rb')
+        except (FileNotFoundError, OSError, ValueError):
+            raise NotFound('Ticket attachment file is unavailable.')
+
+        filename = os.path.basename(attachment.file.name)
+        response = FileResponse(
+            file_handle,
+            as_attachment=True,
+            filename=filename,
+        )
+        response['Cache-Control'] = 'private, no-store'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
 
     @transaction.atomic
     def perform_create(self, serializer):

@@ -1,8 +1,11 @@
+import os
+
 from datetime import timedelta
 
 from django.utils import timezone
 
 from rest_framework import serializers
+from django.urls import reverse
 
 from accounts.models import User
 
@@ -332,6 +335,9 @@ class TicketCommentSerializer(serializers.ModelSerializer):
 class TicketAttachmentSerializer(serializers.ModelSerializer):
 
     uploaded_by = serializers.StringRelatedField(read_only=True)
+    file = serializers.FileField(write_only=True)
+    file_name = serializers.SerializerMethodField()
+    download_url = serializers.SerializerMethodField()
 
     class Meta:
         model = TicketAttachment
@@ -341,14 +347,26 @@ class TicketAttachmentSerializer(serializers.ModelSerializer):
             'ticket',
             'uploaded_by',
             'file',
+            'file_name',
+            'download_url',
             'uploaded_at',
         ]
 
         read_only_fields = [
             'id',
             'uploaded_by',
+            'file_name',
+            'download_url',
             'uploaded_at',
         ]
+
+    def get_file_name(self, obj):
+        return os.path.basename(obj.file.name) if obj.file else None
+
+    def get_download_url(self, obj):
+        request = self.context.get('request')
+        url = reverse('ticket-attachments-download', kwargs={'pk': obj.pk})
+        return request.build_absolute_uri(url) if request else url
 
     def validate(self, attrs):
 
