@@ -157,8 +157,13 @@ function Workspace() {
         return
       }
 
-      const response = await api.get(endpoints[section] || endpoints.projects)
-      const items = listData(response.data)
+      let items
+      if (section === 'archived-projects') {
+        items = await fetchAllPages(endpoints[section])
+      } else {
+        const response = await api.get(endpoints[section] || endpoints.projects)
+        items = listData(response.data)
+      }
       setData(items)
       if (section === 'projects') setProjects(items)
       if (section === 'archived-projects') setProjects(items)
@@ -695,6 +700,8 @@ function Workspace() {
             <DetailField label="Deadline" value={projectDetails.deadline} />
             <DetailField label="Total amount" value={projectDetails.total_amount ? `NPR ${projectDetails.total_amount}` : 'Not set'} />
             <DetailField label="Advance percentage" value={projectDetails.advance_percentage ? `${projectDetails.advance_percentage}%` : 'Not set'} />
+            <DetailField label="Payment records" value={projectDetails.has_payment_records ? 'Preserved in Payment Center' : 'None'} />
+            {projectDetails.is_archived && <DetailField label="Archived at" value={formatDate(projectDetails.archived_at)} />}
           </div>
           <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Assigned employees</p><div className="mt-2 flex flex-wrap gap-2">{(projectDetails.employees || []).length ? projectDetails.employees.map((employeeId) => { const employee = users.find((entry) => entry.id === employeeId); return <span key={employeeId} className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700">{employee ? ([employee.first_name, employee.last_name].filter(Boolean).join(' ') || employee.username) : `Employee #${employeeId}`}</span> }) : <p className="text-sm text-slate-500">No employees assigned yet.</p>}</div></div>
           <div className="text-xs text-slate-400">Created: {formatDate(projectDetails.created_at)} · Last updated: {formatDate(projectDetails.updated_at)}</div>
