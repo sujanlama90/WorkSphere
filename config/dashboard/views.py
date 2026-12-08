@@ -56,7 +56,8 @@ class DashboardView(APIView):
             total_employees = User.objects.filter(
                 role='EMPLOYEE',
                 is_active=True,
-                assigned_projects__project_manager=user
+                assigned_projects__project_manager=user,
+                assigned_projects__is_archived=False
             ).distinct().count()
 
             total_project_managers = 1
