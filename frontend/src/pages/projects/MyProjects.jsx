@@ -68,7 +68,7 @@ function MyProjects() {
             const projectData = await fetchAllPages('projects/')
             setProjects(projectData)
             try {
-                setEmployees((await fetchAllPages('auth/users/')).filter(user => user.role === 'EMPLOYEE' && user.is_active !== false))
+                setEmployees(await fetchAllPages('auth/users/'))
             } catch {
                 setEmployees([])
             }
