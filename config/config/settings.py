@@ -42,6 +42,10 @@ ALLOWED_HOSTS = config(
     default='localhost,127.0.0.1'
 )
 
+# Allow temporary ngrok HTTPS tunnels only during local development.
+if DEBUG:
+    ALLOWED_HOSTS.append('.ngrok-free.dev')
+
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
     cast=lambda value: [
