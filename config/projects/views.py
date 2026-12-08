@@ -1,5 +1,7 @@
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
+from django.utils import timezone
 
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -84,6 +86,16 @@ class ProjectViewSet(ModelViewSet):
         ).prefetch_related(
             'employees'
         ).order_by('-created_at')
+
+        # Archived projects are available only through the Admin archive
+        # endpoint and the Admin restore action. All normal project lists
+        # expose active projects only.
+        if self.action in ["archived", "restore"]:
+            if user.role == User.Role.ADMIN:
+                return queryset.filter(is_archived=True)
+            return Project.objects.none()
+
+        queryset = queryset.filter(is_archived=False)
 
         if user.role == User.Role.ADMIN:
             return queryset
@@ -350,16 +362,142 @@ class ProjectViewSet(ModelViewSet):
     # DELETE PROJECT
     # --------------------------------------------------
 
+    @transaction.atomic
     def perform_destroy(self, instance):
+        # Payment rows are financial records and must never be cascaded away.
+        if Payment.objects.filter(project=instance).exists():
+            raise ValidationError({
+                "detail": (
+                    "This project has payment records and cannot be permanently "
+                    "deleted. Archive the project instead."
+                )
+            })
+
+        try:
+            instance_name = instance.name
+            super().perform_destroy(instance)
+        except ProtectedError:
+            raise ValidationError({
+                "detail": (
+                    "This project has protected delivery records and cannot be "
+                    "permanently deleted. Keep it in the workspace instead."
+                )
+            })
 
         create_audit_log(
             request=self.request,
             action='DELETE',
             instance=instance,
-            description=f"Deleted project '{instance.name}'."
+            description=f"Permanently deleted project '{instance_name}'."
         )
 
-        super().perform_destroy(instance)
+    # --------------------------------------------------
+    # ARCHIVED PROJECTS (ADMIN ONLY)
+    # --------------------------------------------------
+
+    @action(detail=False, methods=['get'], url_path='archived')
+    def archived(self, request):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            serializer = self.get_serializer(page, many=True)
+            return self.get_paginated_response(serializer.data)
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+
+    @action(detail=True, methods=['post'], url_path='archive')
+    @transaction.atomic
+    def archive(self, request, pk=None):
+        project = self.get_object()
+
+        if not Payment.objects.filter(project=project).exists():
+            return Response(
+                {
+                    "detail": (
+                        "This project has no payment records. Use permanent "
+                        "Delete instead of Archive."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        project.is_archived = True
+        project.archived_at = timezone.now()
+        project.archived_by = request.user
+        project.save(update_fields=[
+            "is_archived", "archived_at", "archived_by", "updated_at"
+        ])
+
+        create_audit_log(
+            request=request,
+            action="UPDATE",
+            instance=project,
+            description=f"Archived project '{project.name}'."
+        )
+
+        recipients = [project.project_manager, project.client_user]
+        recipients.extend(project.employees.filter(is_active=True))
+        unique_recipients = {
+            user.id: user for user in recipients
+            if user and user.is_active and user != request.user
+        }
+        for recipient in unique_recipients.values():
+            Notification.objects.create(
+                recipient=recipient,
+                actor=request.user,
+                title="Project Archived",
+                message=(
+                    f"Project '{project.name}' has been archived by an Admin. "
+                    "It is no longer available for active project work."
+                ),
+                notification_type=Notification.NotificationType.PROJECT
+            )
+
+        return Response({
+            "detail": "Project archived successfully.",
+            "project": self.get_serializer(project).data
+        }, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'], url_path='restore')
+    @transaction.atomic
+    def restore(self, request, pk=None):
+        project = self.get_object()
+        project.is_archived = False
+        project.archived_at = None
+        project.archived_by = None
+        project.save(update_fields=[
+            "is_archived", "archived_at", "archived_by", "updated_at"
+        ])
+
+        create_audit_log(
+            request=request,
+            action="UPDATE",
+            instance=project,
+            description=f"Restored archived project '{project.name}'."
+        )
+
+        recipients = [project.project_manager, project.client_user]
+        recipients.extend(project.employees.filter(is_active=True))
+        unique_recipients = {
+            user.id: user for user in recipients
+            if user and user.is_active and user != request.user
+        }
+        for recipient in unique_recipients.values():
+            Notification.objects.create(
+                recipient=recipient,
+                actor=request.user,
+                title="Project Restored",
+                message=(
+                    f"Project '{project.name}' has been restored and is "
+                    "available for active work again."
+                ),
+                notification_type=Notification.NotificationType.PROJECT
+            )
+
+        return Response({
+            "detail": "Project restored successfully.",
+            "project": self.get_serializer(project).data
+        }, status=status.HTTP_200_OK)
 
 
 # --------------------------------------------------
