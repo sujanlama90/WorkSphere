@@ -10,7 +10,12 @@ class ProjectPermission(BasePermission):
 
         user_role = request.user.role
 
-        # All authenticated roles can access GET requests.
+        # Only Admin may permanently delete, archive, restore, or list
+        # archived projects. This check must run before SAFE_METHODS.
+        if view.action in ["destroy", "archive", "restore", "archived"]:
+            return user_role == "ADMIN"
+
+        # All authenticated roles can access normal GET requests.
         # Actual data access is restricted by get_queryset().
         if request.method in SAFE_METHODS:
             return True
