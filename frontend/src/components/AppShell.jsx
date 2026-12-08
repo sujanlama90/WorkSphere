@@ -134,10 +134,6 @@ function AppShell() {
     return () => { active = false }
   }, [user])
 
-  useEffect(() => {
-    setMobileOpen(false)
-  }, [pathname])
-
   const navigation = useMemo(
     () => groups.map((group) => ({
       ...group,
@@ -201,7 +197,7 @@ function AppShell() {
                 {group.items.map((item) => {
                   const Icon = item.icon
                   return (
-                    <NavLink key={item.path} to={item.path} end className={({ isActive }) => `group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-all ${isActive ? 'bg-blue-600 text-white shadow-lg shadow-blue-950/30' : 'text-slate-400 hover:bg-white/[0.07] hover:text-white'} ${collapsed ? 'justify-center px-0' : ''}`} title={collapsed ? item.label : undefined}>
+                    <NavLink key={item.path} to={item.path} end onClick={() => setMobileOpen(false)} className={({ isActive }) => `group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[13px] font-medium transition-all ${isActive ? 'bg-blue-600 text-white shadow-lg shadow-blue-950/30' : 'text-slate-400 hover:bg-white/[0.07] hover:text-white'} ${collapsed ? 'justify-center px-0' : ''}`} title={collapsed ? item.label : undefined}>
                       <Icon size={18} strokeWidth={1.9} className="shrink-0" />
                       {!collapsed && <span className="truncate">{item.label}</span>}
                       {!collapsed && item.path === '/workspace/notifications' && unreadCount > 0 && <span className="ml-auto min-w-5 rounded-full bg-rose-500 px-1.5 py-0.5 text-center text-[10px] font-bold text-white">{unreadCount > 9 ? '9+' : unreadCount}</span>}
