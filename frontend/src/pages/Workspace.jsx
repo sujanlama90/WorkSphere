@@ -507,7 +507,7 @@ function Workspace() {
   }
 
   const activeSection = workspaceSections.find((item) => item.section === section && item.roles.includes(user.role))
-  if (!activeSection && section !== 'reports') {
+  if (!activeSection) {
     return <div className="p-8"><p>This section is not available for your account.</p><Link className="text-blue-700" to="/dashboard">Return to dashboard</Link></div>
   }
   const PageIcon = activeSection?.icon || FileText
