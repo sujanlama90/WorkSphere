@@ -106,6 +106,18 @@ class Project(models.Model):
         default=Priority.MEDIUM
     )
 
+    # Archived projects remain in the database so financial and delivery
+    # history is preserved. Only Admins can archive or restore projects.
+    is_archived = models.BooleanField(default=False, db_index=True)
+    archived_at = models.DateTimeField(null=True, blank=True)
+    archived_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='archived_projects'
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
