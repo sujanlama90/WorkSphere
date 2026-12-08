@@ -126,8 +126,8 @@ class TaskAttachment(models.Model):
     )
 
     file = models.FileField(
-        upload_to='task_attachments/'
-        ,storage=private_deliverable_storage
+        upload_to='task_attachments/',
+        storage=private_deliverable_storage
     )
 
     uploaded_at = models.DateTimeField(auto_now_add=True)
