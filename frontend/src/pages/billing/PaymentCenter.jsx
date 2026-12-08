@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CheckCircle2, CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
+import { CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
 import api from '../../api/axios'
 
 const fetchAllPages = async (endpoint) => {
