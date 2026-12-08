@@ -92,3 +92,111 @@
     @apply w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10;
   }
 }
+
+
+/* WorkSphere visual polish — presentation only */
+@keyframes ws-rise-in {
+  from { opacity: 0; transform: translate3d(0, 22px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes ws-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -11px, 0); }
+}
+@keyframes ws-gradient-drift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+@keyframes ws-soft-pulse {
+  0%, 100% { opacity: .48; transform: scale(1); }
+  50% { opacity: .8; transform: scale(1.06); }
+}
+
+.ws-landing main > section {
+  animation: ws-rise-in .75s cubic-bezier(.2,.7,.2,1) both;
+}
+.ws-landing main > section:nth-child(2) { animation-delay: .08s; }
+.ws-landing main > section:nth-child(3) { animation-delay: .14s; }
+.ws-landing main > section:nth-child(4) { animation-delay: .2s; }
+.ws-landing main > section:nth-child(5) { animation-delay: .26s; }
+.ws-landing main > section:first-child > div:first-of-type {
+  animation: ws-soft-pulse 9s ease-in-out infinite;
+}
+.ws-landing main > section:first-child a,
+.ws-landing main > section article {
+  transition: transform .28s cubic-bezier(.2,.7,.2,1), box-shadow .28s ease, border-color .28s ease, background-color .28s ease;
+}
+.ws-landing main > section article:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 22px 55px -28px rgb(15 23 42 / 24%);
+}
+.ws-landing main > section:first-child .relative.mx-auto {
+  animation: ws-float 7s ease-in-out infinite;
+}
+.ws-landing header {
+  box-shadow: 0 8px 30px -28px rgb(15 23 42 / 35%);
+}
+.ws-landing footer {
+  background-image: linear-gradient(120deg, #f8fafc, #eff6ff 48%, #f8fafc);
+  background-size: 200% 200%;
+  animation: ws-gradient-drift 16s ease infinite;
+}
+
+.ws-dashboard > section,
+.ws-dashboard > div {
+  animation: ws-rise-in .62s cubic-bezier(.2,.7,.2,1) both;
+}
+.ws-dashboard > section:nth-child(2) { animation-delay: .07s; }
+.ws-dashboard > section:nth-child(3) { animation-delay: .13s; }
+.ws-dashboard > div:nth-child(4) { animation-delay: .19s; }
+.ws-dashboard > section:nth-child(5) { animation-delay: .25s; }
+.ws-dashboard > section:first-child {
+  background-size: 180% 180%;
+  animation: ws-gradient-drift 14s ease infinite, ws-rise-in .7s cubic-bezier(.2,.7,.2,1) both;
+  box-shadow: 0 28px 70px -38px rgb(30 64 175 / 65%);
+}
+.ws-dashboard > section:first-child > div:first-child {
+  transition: transform .3s ease;
+}
+.ws-dashboard > section:first-child::after {
+  content: "";
+  position: absolute;
+  width: 18rem;
+  height: 18rem;
+  right: 12%;
+  bottom: -12rem;
+  border-radius: 9999px;
+  background: rgb(125 211 252 / 14%);
+  filter: blur(48px);
+  pointer-events: none;
+  animation: ws-soft-pulse 8s ease-in-out infinite;
+}
+.ws-dashboard article,
+.ws-dashboard section.rounded-2xl,
+.ws-dashboard a.group {
+  transition: transform .28s cubic-bezier(.2,.7,.2,1), box-shadow .28s ease, border-color .28s ease, background-color .28s ease;
+}
+.ws-dashboard article:hover,
+.ws-dashboard a.group:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 20px 48px -30px rgb(15 23 42 / 32%);
+}
+.ws-dashboard section.overflow-hidden:hover {
+  border-color: rgb(191 219 254 / 90%);
+  box-shadow: 0 18px 50px -34px rgb(30 64 175 / 30%);
+}
+.ws-dashboard .animate-pulse {
+  animation-duration: 1.8s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ws-landing *,
+  .ws-dashboard *,
+  .ws-landing *::before,
+  .ws-dashboard *::before {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}
