@@ -861,7 +861,8 @@ class MockPaymentVerificationTests(APITestCase):
             project=self.project,
             client=self.client_user,
             payment_type=Payment.PaymentType.ADVANCE,
-            amount=Decimal("30000.00")
+            amount=Decimal("30000.00"),
+            transaction_code="MOCK_PENDING",
         )
 
         self.url = reverse(
@@ -1008,6 +1009,42 @@ class MockPaymentVerificationTests(APITestCase):
             response.status_code,
             status.HTTP_404_NOT_FOUND
         )
+
+    @patch("payments.views.generate_esewa_signature", return_value="test-signature")
+    @override_settings(DEBUG=True, ENABLE_MOCK_PAYMENTS=True)
+    def test_client_can_create_mock_advance_payment_without_redirect(self, mock_signature):
+        self.authenticate(self.client_user)
+        response = self.client.post(
+            self.url,
+            {
+                "project": self.project.id,
+                "payment_type": "ADVANCE",
+                "gateway": "MOCK",
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data["mock_payment"])
+        payment = Payment.objects.get(id=response.data["payment_id"])
+        self.assertEqual(payment.status, Payment.PaymentStatus.PENDING)
+        self.assertEqual(payment.transaction_code, "MOCK_PENDING")
+        mock_signature.assert_not_called()
+
+    @override_settings(DEBUG=True, ENABLE_MOCK_PAYMENTS=True)
+    def test_mock_verification_rejects_regular_esewa_pending_transaction(self):
+        payment = Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.ADVANCE,
+            amount=Decimal("30000.00"),
+        )
+        self.client.force_authenticate(user=self.admin)
+        response = self.client.post(
+            reverse("mock-payment-verify", kwargs={"payment_id": payment.id})
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.PaymentStatus.PENDING)
 
 
 # ==================================================
