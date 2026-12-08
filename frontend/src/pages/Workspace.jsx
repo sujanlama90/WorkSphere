@@ -157,13 +157,9 @@ function Workspace() {
         return
       }
 
-      let items
-      if (section === 'archived-projects') {
-        items = await fetchAllPages(endpoints[section])
-      } else {
-        const response = await api.get(endpoints[section] || endpoints.projects)
-        items = listData(response.data)
-      }
+      // All DRF list endpoints are paginated. Load every page so workspace
+      // lists, filters, selectors and counts do not silently stop at 10 rows.
+      const items = await fetchAllPages(endpoints[section] || endpoints.projects)
       setData(items)
       if (section === 'projects') setProjects(items)
       if (section === 'archived-projects') setProjects(items)
@@ -582,12 +578,28 @@ function Workspace() {
 
   const downloadReport = async (report) => {
     try {
-      const response = await api.get(`reports/${report}/`, { responseType: 'blob' })
+      const reportEndpoints = {
+        projects: 'projects/',
+        tasks: 'tasks/',
+        'employees/performance': 'employees/performance/',
+        payments: 'payments/',
+      }
+      const reportFilenames = {
+        projects: 'projects_report.csv',
+        tasks: 'tasks_report.csv',
+        'employees/performance': 'employee_performance_report.csv',
+        payments: 'payment_report.csv',
+      }
+      const endpoint = reportEndpoints[report]
+      if (!endpoint) throw new Error('This report is not available.')
+      const response = await api.get(`reports/${endpoint}`, { responseType: 'blob' })
       const url = URL.createObjectURL(response.data)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `${report}_report.csv`
+      anchor.download = reportFilenames[report]
+      document.body.appendChild(anchor)
       anchor.click()
+      anchor.remove()
       URL.revokeObjectURL(url)
     } catch (requestError) {
       setError(errorMessage(requestError))
@@ -764,7 +776,7 @@ function getSectionDescription(section, role) {
     tickets: 'Coordinate client support requests and their resolution.',
     notifications: 'Stay up to date with important workspace activity.',
     time: 'Start and stop a timer for a task, then review recorded hours.',
-    reports: 'Export project and task data as CSV reports.',
+    reports: 'Export project, task, employee performance and payment data as CSV reports.',
     activity: 'Review recent changes and actions in your workspace.',
   }
   return descriptions[section] || 'Manage your work in WorkSphere.'
@@ -841,7 +853,7 @@ function TasksView({ items, projects, user, onEdit, onDelete, onStatus }) {
 }
 
 function TicketsView({ items, projects, role, onEdit, onDelete, onStatus, onComments }) {
-  return <div className="grid gap-4 xl:grid-cols-2">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-50 text-orange-700"><Ticket size={19} /></span><div><p className="text-xs text-slate-400">Ticket #{item.id}</p><h3 className="font-bold">{item.title}</h3></div></div><StatusPill value={item.status} /></div><p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">{item.description}</p><div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500"><span>{projects.find((project) => project.id === item.project)?.name || `Project #${item.project}`}</span><span>·</span><span>{displayStatus(item.priority)} priority</span>{item.deadline_at && <><span>·</span><span>Due {formatDate(item.deadline_at)}</span></>}</div><div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4"><button onClick={() => onComments(item)} className="text-xs font-semibold text-blue-700 hover:underline">View discussion & attachments</button>{['ADMIN', 'PROJECT_MANAGER'].includes(role) && <div className="flex gap-2"><button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Edit</button><button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600">Delete</button></div>}{role === 'EMPLOYEE' && <select aria-label={`Update ticket ${item.id}`} value={item.status} onChange={(event) => onStatus(item, event.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-xs">{statusOptions.tickets.map((status) => <option key={status} value={status}>{displayStatus(status)}</option>)}</select>}</div></article>)}<EmptyState show={!items.length} title="No support tickets" body="Support requests linked to your projects will appear here." /></div>
+  return <div className="grid gap-4 xl:grid-cols-2">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-orange-50 text-orange-700"><Ticket size={19} /></span><div><p className="text-xs text-slate-400">Ticket #{item.id}</p><h3 className="font-bold">{item.title}</h3></div></div><StatusPill value={item.status} /></div><p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">{item.description}</p><div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-500"><span>{projects.find((project) => project.id === item.project)?.name || `Project #${item.project}`}</span><span>·</span><span>{displayStatus(item.priority)} priority</span>{item.deadline_at && <><span>·</span><span>Due {formatDate(item.deadline_at)}</span></>}</div><div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4"><button onClick={() => onComments(item)} className="text-xs font-semibold text-blue-700 hover:underline">View discussion & attachments</button>{['ADMIN', 'PROJECT_MANAGER'].includes(role) && <div className="flex gap-2"><button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Edit</button><button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600">Delete</button></div>}{role === 'EMPLOYEE' && <select aria-label={`Update ticket ${item.id}`} value={item.status} onChange={(event) => onStatus(item, event.target.value)} className="rounded-lg border border-slate-200 px-2 py-2 text-xs">{(item.status === 'OPEN' ? ['OPEN', 'IN_PROGRESS'] : [item.status]).map((status) => <option key={status} value={status}>{displayStatus(status)}</option>)}</select>}</div></article>)}<EmptyState show={!items.length} title="No support tickets" body="Support requests linked to your projects will appear here." /></div>
 }
 
 function NotificationsView({ items, onRead }) {
@@ -869,7 +881,12 @@ function TimeView({ items, tasks, activeTimer, role, form, setForm, onStart, onS
 }
 
 function ReportsView({ onDownload }) {
-  return <div className="grid gap-4 md:grid-cols-2"><ReportCard title="Projects report" description="Export project names, clients, managers, priorities and delivery dates." onClick={() => onDownload('projects')} /><ReportCard title="Tasks report" description="Export task ownership, status, priority and due dates." onClick={() => onDownload('tasks')} /></div>
+  return <div className="grid gap-4 md:grid-cols-2">
+    <ReportCard title="Projects report" description="Export project names, clients, managers, priorities and delivery dates." onClick={() => onDownload('projects')} />
+    <ReportCard title="Tasks report" description="Export task ownership, status, priority and due dates." onClick={() => onDownload('tasks')} />
+    <ReportCard title="Employee performance report" description="Review each employee's assigned tasks, completion progress and current workload." onClick={() => onDownload('employees/performance')} />
+    <ReportCard title="Payment report" description="Export project amounts, paid and pending payments, failed transactions and remaining balances." onClick={() => onDownload('payments')} />
+  </div>
 }
 
 function ReportCard({ title, description, onClick }) {
