@@ -141,7 +141,12 @@ function AppShell() {
   const navigation = useMemo(
     () => groups.map((group) => ({
       ...group,
-      items: group.items.filter((item) => item.roles.includes(user?.role)),
+      items: group.items.filter((item) => {
+        if (!item.roles.includes(user?.role)) return false
+        if (user?.role === 'CLIENT' && !user.client) return ['/dashboard', '/workspace/join-requests', '/workspace/notifications'].includes(item.path)
+        if (user?.role === 'CLIENT' && user.client && item.path === '/workspace/join-requests') return false
+        return true
+      }),
     })).filter((group) => group.items.length),
     [user],
   )
