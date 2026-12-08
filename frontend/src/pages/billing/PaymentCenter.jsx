@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
+import { CreditCard, RefreshCw, ShieldCheck, RotateCw } from 'lucide-react'
 import api from '../../api/axios'
 
 const fetchAllPages = async (endpoint) => {
@@ -66,6 +66,21 @@ function PaymentCenter() {
     return { ...project, paid, balance: Math.max(0, total - paid), pending, projectPayments }
   }), [projects, payments])
 
+  const verifyPayment = async (paymentId) => {
+    setPaying(`verify-${paymentId}`)
+    setError('')
+    try {
+      const response = await api.post(`payments/${paymentId}/verify/`)
+      await load()
+      if (response.data?.message) setError(response.data.message)
+    } catch (requestError) {
+      setError(requestError.response?.data?.error || requestError.response?.data?.detail || 'Unable to check payment status. Please try again.')
+      await load()
+    } finally {
+      setPaying(null)
+    }
+  }
+
   const startPayment = async (project, paymentType) => {
     setPaying(`${project.id}-${paymentType}`)
     setError('')
@@ -115,7 +130,15 @@ function PaymentCenter() {
           <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{ width: `${project.total_amount > 0 ? Math.min(100, project.paid / Number(project.total_amount) * 100) : 0}%` }} /></div>
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs"><span className="text-slate-500">Paid <strong className="text-emerald-700">{money(project.paid)}</strong> <span className="mx-1 text-slate-300">·</span> Balance <strong className="text-slate-900">{money(project.balance)}</strong></span>
             {user?.role === 'CLIENT' && project.balance > 0 && <div className="flex flex-wrap gap-2">
-              {project.pending ? <span className="rounded-lg bg-amber-50 px-3 py-2 font-semibold text-amber-700">Payment pending</span> : project.paid === 0 ? <>
+              {project.pending ? <>
+                <span className="rounded-lg bg-amber-50 px-3 py-2 font-semibold text-amber-700">Payment pending</span>
+                {project.projectPayments.filter((payment) => payment.status === 'PENDING').map((payment) => (
+                  <button key={payment.id} disabled={paying !== null} onClick={() => verifyPayment(payment.id)} className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-50">
+                    <RotateCw size={13} className={paying === `verify-${payment.id}` ? 'animate-spin' : ''} />
+                    {paying === `verify-${payment.id}` ? 'Checking…' : 'Check payment status'}
+                  </button>
+                ))}
+              </> : project.paid === 0 ? <>
                 <button disabled={paying !== null || Number(project.advance_percentage) <= 0 || Number(project.advance_percentage) >= 100} onClick={() => startPayment(project, 'ADVANCE')} className="rounded-lg border border-blue-200 px-3 py-2 font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-50">{paying === `${project.id}-ADVANCE` ? 'Redirecting…' : `Pay ${project.advance_percentage}% advance`}</button>
                 <button disabled={paying !== null} onClick={() => startPayment(project, 'FULL')} className="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50">{paying === `${project.id}-FULL` ? 'Redirecting…' : 'Pay in full'}</button>
               </> : project.status === 'COMPLETED' && <button disabled={paying !== null} onClick={() => startPayment(project, 'FINAL')} className="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50">{paying === `${project.id}-FINAL` ? 'Redirecting…' : 'Pay final balance'}</button>}
