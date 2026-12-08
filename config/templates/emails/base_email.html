@@ -1,62 +1,66 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WorkSphere</title>
+    <meta name="x-apple-disable-message-reformatting">
+    <title>{{ title }} | WorkSphere</title>
 </head>
-<body style="margin:0; padding:0; background-color:#f4f6f9; font-family:Arial,sans-serif;">
+<body style="margin:0; padding:0; background-color:#f1f5f9; font-family:Arial,Helvetica,sans-serif; color:#172033;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent;">
+        {{ title }} — WorkSphere project updates and notifications.
+    </div>
 
-    <table width="100%" cellpadding="0" cellspacing="0" style="padding:30px 10px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f1f5f9; margin:0; padding:32px 12px;">
         <tr>
             <td align="center">
-                <table width="600" cellpadding="0" cellspacing="0"
-                    style="max-width:600px; background:#ffffff; border-radius:10px;">
+                <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%; max-width:600px; background-color:#ffffff; border-radius:16px; overflow:hidden;">
 
                     <tr>
-                        <td style="background:#2563eb; padding:25px; text-align:center;">
-                            <h1 style="color:#ffffff; margin:0;">WorkSphere</h1>
-                            <p style="color:#dbeafe; margin-bottom:0;">
-                                Project Management & Team Collaboration
-                            </p>
+                        <td align="center" style="padding:30px 24px 27px; background-color:#172554; background-image:linear-gradient(135deg,#172554,#1d4ed8);">
+                            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td align="center" valign="middle" width="42" height="42" style="width:42px; height:42px; border-radius:12px; background-color:#ffffff; color:#1d4ed8; font-size:23px; font-weight:800;">W</td>
+                                    <td valign="middle" style="padding-left:11px; color:#ffffff; font-size:25px; font-weight:800; letter-spacing:-0.5px;">WorkSphere</td>
+                                </tr>
+                            </table>
+                            <p style="margin:13px 0 0; color:#dbeafe; font-size:12px; line-height:18px; letter-spacing:1.3px; text-transform:uppercase;">Project Management &amp; Team Collaboration</p>
                         </td>
                     </tr>
 
                     <tr>
-                        <td style="padding:35px; color:#333333; font-size:15px; line-height:1.7;">
-                            <h2>{{ title }}</h2>
-
-                            <p>Hello {{ name }},</p>
-
-                            <p>{{ message }}</p>
+                        <td style="padding:38px 36px 18px;">
+                            <p style="margin:0 0 10px; color:#2563eb; font-size:11px; line-height:16px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase;">WorkSphere Notification</p>
+                            <h1 style="margin:0 0 22px; color:#0f172a; font-size:25px; line-height:33px; font-weight:750;">{{ title }}</h1>
+                            <p style="margin:0 0 15px; color:#334155; font-size:15px; line-height:25px;">Hello {{ name }},</p>
+                            <p style="margin:0; color:#475569; font-size:15px; line-height:27px;">{{ message|linebreaksbr }}</p>
 
                             {% if action_url %}
-                            <p style="text-align:center; margin:30px 0;">
-                                <a href="{{ action_url }}"
-                                   style="background:#2563eb; color:#ffffff;
-                                   padding:12px 25px; text-decoration:none;
-                                   border-radius:5px;">
-                                    {{ action_text|default:"View Details" }}
-                                </a>
-                            </p>
+                            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:30px auto 12px;">
+                                <tr>
+                                    <td align="center" bgcolor="#2563eb" style="border-radius:9px;">
+                                        <a href="{{ action_url }}" target="_blank" style="display:inline-block; padding:14px 25px; color:#ffffff; font-size:14px; line-height:18px; font-weight:700; text-decoration:none; border-radius:9px;">{{ action_text|default:"View Details" }}</a>
+                                    </td>
+                                </tr>
+                            </table>
                             {% endif %}
 
-                            <p>Thank you,<br><strong>WorkSphere Team</strong></p>
+                            <p style="margin:30px 0 0; color:#475569; font-size:14px; line-height:23px;">Thank you for being with WorkSphere.<br><strong style="color:#0f172a;">The WorkSphere Team</strong></p>
                         </td>
                     </tr>
 
                     <tr>
-                        <td style="background:#f4f6f9; padding:18px; text-align:center;
-                                   color:#777777; font-size:12px;">
-                            This is an automated email from WorkSphere.
-                            Please do not reply to this email.
+                        <td style="padding:25px 24px 28px; background-color:#f8fafc; border-top:1px solid #e2e8f0;" align="center">
+                            <p style="margin:0 0 10px; color:#64748b; font-size:12px; line-height:19px;">Need to check your projects or account activity?</p>
+                            <a href="{{ site_url }}" target="_blank" style="color:#2563eb; font-size:14px; line-height:20px; font-weight:700; text-decoration:none;">Visit WorkSphere &rarr;</a>
+                            <p style="margin:17px 0 0; color:#94a3b8; font-size:11px; line-height:18px;">This is an automated email from WorkSphere. Please do not reply to this email.</p>
+                            <p style="margin:7px 0 0; color:#94a3b8; font-size:11px; line-height:18px;">&copy; WorkSphere. All rights reserved.</p>
                         </td>
                     </tr>
-
                 </table>
+                <p style="margin:18px 0 0; color:#94a3b8; font-size:11px; line-height:18px;">You received this email because of activity related to your WorkSphere account.</p>
             </td>
         </tr>
     </table>
-
 </body>
 </html>
