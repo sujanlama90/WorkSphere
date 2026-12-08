@@ -21,6 +21,14 @@ class ProjectSerializer(serializers.ModelSerializer):
         required=False
     )
 
+    client_user = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(
+            role=User.Role.CLIENT,
+            is_active=True
+        ),
+        required=False
+    )
+
     client_name = serializers.SerializerMethodField()
     project_manager_name = serializers.SerializerMethodField()
     client_user_name = serializers.SerializerMethodField()
@@ -62,7 +70,6 @@ class ProjectSerializer(serializers.ModelSerializer):
             'is_archived',
             'archived_at',
             'archived_by',
-            'client_user',
             'client_user_name',
             'created_at',
             'updated_at',
@@ -214,6 +221,31 @@ class ProjectSerializer(serializers.ModelSerializer):
     # --------------------------------------------------
 
     def validate(self, attrs):
+
+        client = attrs.get(
+            'client',
+            getattr(self.instance, 'client', None)
+        )
+        client_user = attrs.get(
+            'client_user',
+            getattr(self.instance, 'client_user', None)
+        )
+
+        # Every manually created project must belong to a specific
+        # active Client user. This keeps client-side privacy consistent.
+        if self.instance is None and client_user is None:
+            raise serializers.ValidationError({
+                'client_user': (
+                    'Select the Client user who owns this project.'
+                )
+            })
+
+        if client_user and client and client_user.client_id != client.id:
+            raise serializers.ValidationError({
+                'client_user': (
+                    'Selected Client user must belong to the selected Client company.'
+                )
+            })
 
         start_date = attrs.get(
             'start_date',
