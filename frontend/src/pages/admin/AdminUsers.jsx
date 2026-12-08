@@ -259,7 +259,7 @@ function AdminUsers() {
     return (
         <div className="space-y-6">
 
-            <main className="space-y-7">
+            <div className="space-y-7">
                 <section className="flex flex-wrap items-end justify-between gap-4">
                     <div><p className="mb-2 text-[10px] font-bold uppercase tracking-[.18em] text-blue-700">Administration</p><h2 className="text-2xl font-bold tracking-tight text-slate-950">User management</h2><p className="mt-1 text-sm text-slate-500">Manage workspace users, roles and account access.</p></div>
                     <button onClick={fetchUsers} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
@@ -557,7 +557,7 @@ function AdminUsers() {
 
                 </section>
 
-            </main>
+            </div>
 
             {/* Change Role Modal */}
             {selectedUser && (
