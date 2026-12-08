@@ -171,7 +171,7 @@ function PaymentCenter() {
             {user?.role === 'CLIENT' && project.balance > 0 && <div className="flex flex-wrap gap-2">
               {project.pending ? <>
                 <span className="rounded-lg bg-amber-50 px-3 py-2 font-semibold text-amber-700">Payment pending</span>
-                {project.projectPayments.filter((payment) => payment.status === 'PENDING').map((payment) => (
+                {project.projectPayments.some((payment) => payment.status === 'PENDING' && payment.transaction_code === 'MOCK_PENDING') ? <span className="rounded-lg bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700">Waiting for Admin mock confirmation</span> : project.projectPayments.filter((payment) => payment.status === 'PENDING').map((payment) => (
                   <button key={payment.id} disabled={paying !== null} onClick={() => verifyPayment(payment.id)} className="inline-flex items-center gap-2 rounded-lg border border-blue-200 px-3 py-2 font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-50">
                     <RotateCw size={13} className={paying === `verify-${payment.id}` ? 'animate-spin' : ''} />
                     {paying === `verify-${payment.id}` ? 'Checking…' : 'Check payment status'}
