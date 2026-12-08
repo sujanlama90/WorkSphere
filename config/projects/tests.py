@@ -357,7 +357,7 @@ class ProjectAPITestCase(APITestCase):
             response.status_code,
             status.HTTP_400_BAD_REQUEST
         )
-        self.assertIn("verified Advance or Full Payment", response.data["status"][0])
+        self.assertIn("verified Advance or Full Payment", str(response.data["status"]))
 
         self.project.refresh_from_db()
         self.assertNotEqual(self.project.status, Project.Status.COMPLETED)
