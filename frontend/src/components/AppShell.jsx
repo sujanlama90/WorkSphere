@@ -13,7 +13,6 @@ import {
   FileText,
   FolderKanban,
   LayoutDashboard,
-  LockKeyhole,
   LogOut,
   Menu,
   ShieldCheck,
@@ -221,7 +220,7 @@ function AppShell() {
 
       <div className={`min-h-screen transition-[padding] duration-300 ${collapsed ? 'lg:pl-[88px]' : 'lg:pl-[272px]'}`}>
         <header className="sticky top-0 z-30 flex h-[76px] items-center gap-4 border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-xl sm:px-7">
-          <button onClick={() => setMobileOpen(true)} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden" aria-label="Open navigation"><Menu size={19} /></button>
+          <button onClick={() => { setCollapsed(false); setMobileOpen(true) }} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 lg:hidden" aria-label="Open navigation"><Menu size={19} /></button>
           <div className="min-w-0">
             <p className="hidden text-[10px] font-bold uppercase tracking-[.2em] text-slate-400 sm:block">WORKSPACE / {title.toUpperCase()}</p>
             <h1 className="truncate text-lg font-bold tracking-tight text-slate-900">{title}</h1>
