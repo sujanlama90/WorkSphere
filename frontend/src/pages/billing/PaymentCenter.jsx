@@ -3,6 +3,20 @@ import { CheckCircle2, CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
 import api from '../../api/axios'
 
 const rows = (value) => Array.isArray(value) ? value : value?.results || []
+const fetchAllPages = async (endpoint) => {
+  const items = []
+  let next = endpoint
+  while (next) {
+    const response = await api.get(next)
+    if (Array.isArray(response.data)) {
+      items.push(...response.data)
+      break
+    }
+    items.push(...(response.data?.results || []))
+    next = response.data?.next || null
+  }
+  return items
+}
 const money = (value) => new Intl.NumberFormat('en-NP', { style: 'currency', currency: 'NPR', maximumFractionDigits: 2 }).format(Number(value || 0))
 const date = (value) => value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—'
 
@@ -23,14 +37,14 @@ function PaymentCenter() {
     setLoading(true)
     setError('')
     try {
-      const [profileResponse, projectResponse, paymentResponse] = await Promise.all([
+      const [profileResponse, projectItems, paymentItems] = await Promise.all([
         api.get('auth/profile/'),
-        api.get('projects/'),
-        api.get('payments/history/'),
+        fetchAllPages('projects/'),
+        fetchAllPages('payments/history/'),
       ])
       setUser(profileResponse.data)
-      setProjects(rows(projectResponse.data))
-      setPayments(rows(paymentResponse.data))
+      setProjects(projectItems)
+      setPayments(paymentItems)
     } catch (requestError) {
       setError(requestError.response?.data?.detail || requestError.response?.data?.error || 'Unable to load payment information.')
     } finally {
