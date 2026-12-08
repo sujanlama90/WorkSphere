@@ -169,7 +169,7 @@ function AppShell() {
     )
   }
 
-  const title = getTitle(pathname)
+  const title = pathname === '/workspace/projects' && user?.role === 'PROJECT_MANAGER' ? 'My projects' : getTitle(pathname)
   const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username
   const roleLabel = user.role?.replaceAll('_', ' ').toLowerCase()
 
