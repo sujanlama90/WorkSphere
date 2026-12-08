@@ -250,7 +250,7 @@ function MyProjects() {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50 p-6 lg:p-8">
+        <div className="space-y-6">
 
             {/* Header */}
             <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
