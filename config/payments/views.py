@@ -144,9 +144,15 @@ class InitiateEsewaPaymentView(APIView):
 
         with transaction.atomic():
 
-            project = Project.objects.select_for_update().get(
-                id=project.id
-            )
+            try:
+                project = Project.objects.select_for_update().get(
+                    id=project.id
+                )
+            except Project.DoesNotExist:
+                return Response(
+                    {"error": "Project not found."},
+                    status=status.HTTP_404_NOT_FOUND
+                )
 
             if project.is_archived:
                 return Response(
