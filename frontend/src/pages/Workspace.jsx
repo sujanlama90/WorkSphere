@@ -141,7 +141,7 @@ function Workspace() {
         requests: 'projects/requests/',
         tasks: 'tasks/',
         tickets: 'tickets/tickets/',
-        notifications: 'notifications/notifications/',
+        notifications: 'notifications/',
         time: 'time-tracking/history/',
         activity: 'audit-logs/',
       }
@@ -221,7 +221,7 @@ function Workspace() {
       if (!active || inFlight || document.visibilityState === 'hidden') return
       inFlight = true
       try {
-        const response = await api.get('notifications/notifications/')
+        const response = await api.get('notifications/')
         if (active) setData(listData(response.data))
       } catch {
         // Keep the last successfully loaded notifications if a background
@@ -357,7 +357,7 @@ function Workspace() {
 
   const markRead = async (item) => {
     try {
-      const response = await api.patch(`notifications/notifications/${item.id}/`, { is_read: true })
+      const response = await api.patch(`notifications/${item.id}/`, { is_read: true })
       setData((current) => current.map((entry) => entry.id === item.id ? response.data : entry))
     } catch (requestError) {
       setError(errorMessage(requestError))
