@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
 
 import {
     ClipboardList,
@@ -57,6 +57,8 @@ const formatLabel = (value) => {
 
 function MyTasks() {
     const navigate = useNavigate()
+    const { user } = useOutletContext() || {}
+    const isClient = user?.role === 'CLIENT'
 
     const [tasks, setTasks] = useState([])
     const [loading, setLoading] = useState(true)
@@ -172,7 +174,7 @@ function MyTasks() {
 
             <div className="space-y-6">
                 <section className="flex flex-wrap items-end justify-between gap-4">
-                    <div><p className="mb-2 text-[10px] font-bold uppercase tracking-[.18em] text-blue-700">Personal workspace</p><h2 className="text-2xl font-bold tracking-tight text-slate-950">My tasks</h2><p className="mt-1 text-sm text-slate-500">View and track the work assigned to you.</p></div>
+                    <div><p className="mb-2 text-[10px] font-bold uppercase tracking-[.18em] text-blue-700">{isClient ? 'Project workspace' : 'Personal workspace'}</p><h2 className="text-2xl font-bold tracking-tight text-slate-950">{isClient ? 'Project tasks' : 'My tasks'}</h2><p className="mt-1 text-sm text-slate-500">{isClient ? 'View tasks and progress across your projects.' : 'View and track the work assigned to you.'}</p></div>
                     <button onClick={fetchTasks} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"><RefreshCw size={15} /> Refresh</button>
                 </section>
 
@@ -276,7 +278,7 @@ function MyTasks() {
                     <div className="mb-5 flex items-center justify-between">
                         <div>
                             <h2 className="text-lg font-bold text-slate-900">
-                                Assigned Tasks
+                                {isClient ? 'Tasks in your projects' : 'Assigned Tasks'}
                             </h2>
                             <p className="mt-1 text-sm text-slate-500">
                                 {filteredTasks.length} task(s) found
@@ -295,7 +297,7 @@ function MyTasks() {
                             </h3>
 
                             <p className="mt-2 text-sm text-slate-500">
-                                You currently have no tasks matching your filters.
+                                {isClient ? 'There are no tasks in your projects matching these filters.' : 'You currently have no tasks matching your filters.'}
                             </p>
                         </div>
                     ) : (
@@ -355,7 +357,7 @@ function MyTasks() {
 
                                             <div className="flex items-center gap-2 text-sm text-slate-500">
                                                 <FolderKanban size={16} />
-                                                Project #{task.project}
+                                                {task.project_name || `Project #${task.project}`}
                                             </div>
 
                                             <span className="text-xs text-slate-400">
