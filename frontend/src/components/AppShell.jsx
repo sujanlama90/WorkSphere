@@ -5,10 +5,12 @@ import {
   Bell,
   BriefcaseBusiness,
   CheckSquare,
+  CreditCard,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
+  FileArchive,
   FileBarChart,
   FileText,
   FolderKanban,
@@ -34,6 +36,8 @@ const groups = [
       { label: 'My tasks', path: '/employee/my-tasks', icon: CheckSquare, roles: ['EMPLOYEE'] },
       { label: 'Support tickets', path: '/workspace/tickets', icon: Ticket, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
       { label: 'Notifications', path: '/workspace/notifications', icon: Bell, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+      { label: 'Payments', path: '/workspace/payments', icon: CreditCard, roles: ['ADMIN', 'PROJECT_MANAGER', 'CLIENT'] },
+      { label: 'Deliverables', path: '/workspace/deliverables', icon: FileArchive, roles: ['ADMIN', 'PROJECT_MANAGER', 'CLIENT'] },
     ],
   },
   {
@@ -61,6 +65,8 @@ const pageTitles = {
   '/employee/my-tasks': 'My tasks',
   '/manager/my-projects': 'My projects',
   '/admin/users': 'User management',
+  '/workspace/payments': 'Payments',
+  '/workspace/deliverables': 'Deliverables',
 }
 
 const getTitle = (pathname) => {
