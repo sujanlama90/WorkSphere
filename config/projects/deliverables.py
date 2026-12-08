@@ -66,6 +66,10 @@ class ProjectDeliverablePermission(BasePermission):
 
         user = request.user
 
+        # Archived deliverables remain readable but cannot be changed.
+        if obj.project.is_archived and request.method not in SAFE_METHODS:
+            return False
+
         if user.role == User.Role.ADMIN:
             return True
 
@@ -208,6 +212,11 @@ class ProjectDeliverableViewSet(ModelViewSet):
     def perform_create(self, serializer):
 
         project = serializer.validated_data['project']
+
+        if project.is_archived:
+            raise ValidationError({
+                'project': 'New deliverables cannot be uploaded to an archived project.'
+            })
 
         if (
             self.request.user.role == User.Role.PROJECT_MANAGER
