@@ -151,7 +151,7 @@ function Dashboard() {
   }
 
   return (
-    <div className="space-y-7">
+    <div className="ws-dashboard space-y-7">
       <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#142b57] via-[#1d4381] to-[#315ec5] px-6 py-7 text-white shadow-xl shadow-blue-950/10 sm:px-9 sm:py-9">
         <div className="pointer-events-none absolute -right-12 -top-24 h-72 w-72 rounded-full border border-white/10" />
         <div className="pointer-events-none absolute -right-2 -top-12 h-52 w-52 rounded-full border border-white/10" />
