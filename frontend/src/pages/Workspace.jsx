@@ -378,6 +378,25 @@ function Workspace() {
     }
   }
 
+  const downloadTicketAttachment = async (attachment) => {
+    try {
+      const response = await api.get(
+        `tickets/attachments/${attachment.id}/download/`,
+        { responseType: 'blob' },
+      )
+      const url = URL.createObjectURL(response.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = attachment.file_name || `ticket-attachment-${attachment.id}`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
   const openReview = (item, decision) => {
     setReviewTarget(item)
     setReviewStatus(decision)
@@ -619,7 +638,7 @@ function Workspace() {
       </Modal>}
 
       {commentTicket && <Modal title={commentTicket.title} subtitle={`Ticket #${commentTicket.id} · ${displayStatus(commentTicket.status)}`} onClose={() => setCommentTicket(null)}>
-        {ticketAttachments.length > 0 && <div className="mb-4 space-y-2 border-b border-slate-100 pb-4">{ticketAttachments.map((attachment) => <a key={attachment.id} href={attachment.file} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-sm text-blue-700 hover:underline"><FileText size={15} />{attachment.file?.split('/').pop() || `Attachment #${attachment.id}`}</a>)}</div>}
+        {ticketAttachments.length > 0 && <div className="mb-4 space-y-2 border-b border-slate-100 pb-4">{ticketAttachments.map((attachment) => <button type="button" key={attachment.id} onClick={() => downloadTicketAttachment(attachment)} className="flex items-center gap-2 text-sm text-blue-700 hover:underline"><FileText size={15} />{attachment.file_name || `Attachment #${attachment.id}`}</button>)}</div>}
         <div className="max-h-[50vh] space-y-3 overflow-y-auto">
           {ticketComments.length ? ticketComments.map((entry) => <article key={entry.id} className="rounded-xl bg-slate-50 p-3"><div className="flex justify-between gap-3 text-xs text-slate-500"><strong>{entry.user || 'Workspace member'}</strong><span>{formatDate(entry.created_at)}</span></div><p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{entry.message}</p></article>) : <p className="py-6 text-center text-sm text-slate-500">No replies yet.</p>}
         </div>
