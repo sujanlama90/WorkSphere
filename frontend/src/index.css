@@ -200,3 +200,123 @@
     transition-duration: .01ms !important;
   }
 }
+
+
+/* WorkSphere premium dark SaaS redesign — visual layer only */
+.ws-app-shell { background: #090f1e !important; color: #e5eaf5 !important; }
+.ws-app-shell > aside { background: linear-gradient(180deg,#101a31 0%,#0b1222 100%) !important; border-color: rgba(148,163,184,.12) !important; box-shadow: 18px 0 60px -38px rgba(0,0,0,.9) !important; }
+.ws-app-shell > aside nav { scrollbar-color: #34415d transparent; }
+.ws-app-shell > aside nav a { border: 1px solid transparent; }
+.ws-app-shell > aside nav a[aria-current="page"] { background: linear-gradient(110deg,rgba(59,130,246,.26),rgba(124,58,237,.2)) !important; border-color: rgba(96,165,250,.25); box-shadow: inset 3px 0 #60a5fa,0 10px 28px -20px #3b82f6; }
+.ws-app-shell > aside nav a:not([aria-current="page"]):hover { background: rgba(148,163,184,.09) !important; }
+.ws-app-shell > div > header { background: rgba(12,19,35,.88) !important; border-color: rgba(148,163,184,.14) !important; color: #f8fafc !important; }
+.ws-app-shell > div > header h1 { color: #f8fafc !important; }
+.ws-app-shell > div > header p { color: #7183a4 !important; }
+.ws-app-shell > div > header a { background: rgba(30,41,59,.72) !important; border-color: rgba(148,163,184,.18) !important; color: #cbd5e1 !important; }
+.ws-app-shell > div > header a:hover { background: rgba(59,130,246,.16) !important; border-color: rgba(96,165,250,.35) !important; color: #bfdbfe !important; }
+.ws-app-shell main { color: #e5eaf5; }
+.ws-app-shell main .ws-dashboard { color: #e5eaf5; }
+.ws-dashboard > section:first-child { border: 1px solid rgba(129,140,248,.24); background-image: linear-gradient(118deg,#172554 0%,#263d83 48%,#4c1d95 100%) !important; box-shadow: 0 30px 80px -42px rgba(59,130,246,.8) !important; }
+.ws-dashboard > section:not(:first-child),
+.ws-dashboard > div { color: #e5eaf5; }
+.ws-dashboard h3 { color: #e8eefb !important; }
+.ws-dashboard p { color: #91a1bd; }
+.ws-dashboard > div.grid > section,
+.ws-dashboard section.overflow-hidden,
+.ws-dashboard a.group,
+.ws-dashboard article { background: linear-gradient(145deg,rgba(24,36,60,.96),rgba(15,24,43,.98)) !important; border-color: rgba(148,163,184,.15) !important; box-shadow: 0 14px 40px -32px rgba(0,0,0,.85); }
+.ws-dashboard section.overflow-hidden > div:first-child { border-color: rgba(148,163,184,.13) !important; }
+.ws-dashboard section.overflow-hidden .divide-y > a { border-color: rgba(148,163,184,.12) !important; }
+.ws-dashboard section.overflow-hidden .divide-y > a:hover { background: rgba(59,130,246,.08) !important; }
+.ws-dashboard section.overflow-hidden strong,
+.ws-dashboard a.group strong { color: #e7edf9 !important; }
+.ws-dashboard section.overflow-hidden small,
+.ws-dashboard a.group small { color: #8494b1 !important; }
+.ws-dashboard .text-slate-900,
+.ws-dashboard .text-slate-800 { color: #e7edf9 !important; }
+.ws-dashboard .text-slate-600,
+.ws-dashboard .text-slate-500 { color: #91a1bd !important; }
+.ws-dashboard .border-slate-200,
+.ws-dashboard .border-slate-200\/80,
+.ws-dashboard .border-slate-100 { border-color: rgba(148,163,184,.15) !important; }
+.ws-dashboard .bg-white { background-color: #142039 !important; }
+.ws-dashboard .bg-slate-50 { background-color: #192742 !important; }
+.ws-dashboard .bg-blue-50 { background-color: rgba(59,130,246,.15) !important; }
+.ws-dashboard .bg-emerald-50 { background-color: rgba(16,185,129,.14) !important; }
+.ws-dashboard .bg-violet-50 { background-color: rgba(139,92,246,.15) !important; }
+.ws-dashboard .bg-orange-50 { background-color: rgba(249,115,22,.14) !important; }
+.ws-dashboard .text-blue-700 { color: #93c5fd !important; }
+.ws-dashboard .text-emerald-700 { color: #6ee7b7 !important; }
+.ws-dashboard .text-violet-700 { color: #c4b5fd !important; }
+.ws-dashboard .text-orange-700 { color: #fdba74 !important; }
+.ws-dashboard a.group:hover { border-color: rgba(96,165,250,.42) !important; background: linear-gradient(145deg,rgba(30,58,100,.9),rgba(24,36,60,.98)) !important; }
+.ws-dashboard button.border-white\/20 { border-color: rgba(255,255,255,.25) !important; }
+.ws-dashboard [role="alert"] { background: rgba(159,18,57,.16) !important; border-color: rgba(251,113,133,.25) !important; color: #fda4af !important; }
+
+/* Public landing page: midnight canvas, luminous gradients and glass cards */
+.ws-landing { background: #080e1c !important; color: #e8eefb !important; }
+.ws-landing header { background: rgba(9,15,30,.82) !important; border-color: rgba(148,163,184,.14) !important; box-shadow: 0 12px 50px -35px #000 !important; }
+.ws-landing header a, .ws-landing header nav a { color: #d5def0 !important; }
+.ws-landing header a span.text-blue-600 { color: #8b9cff !important; }
+.ws-landing header a.bg-blue-600 { background: linear-gradient(110deg,#4779f5,#8055e9) !important; color: white !important; }
+.ws-landing main { background: #080e1c; }
+.ws-landing main > section { color: #e8eefb; }
+.ws-landing main > section:first-child { background: radial-gradient(ellipse at 78% 20%,rgba(77,90,210,.25),transparent 42%),radial-gradient(ellipse at 12% 70%,rgba(14,165,233,.13),transparent 40%),#080e1c !important; }
+.ws-landing main > section:first-child h1 { color: #f8fbff !important; }
+.ws-landing main > section:first-child h1 span { background: linear-gradient(100deg,#83b5ff,#b4a0ff 55%,#72e0ed); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+.ws-landing main > section:first-child p { color: #9eacc7 !important; }
+.ws-landing main > section:first-child .rounded-full.border-blue-200 { background: rgba(59,130,246,.12) !important; border-color: rgba(96,165,250,.28) !important; color: #bfdbfe !important; }
+.ws-landing main > section:first-child .bg-white\/70,
+.ws-landing main > section:first-child .bg-white\/80 { background: rgba(17,28,51,.8) !important; border-color: rgba(148,163,184,.18) !important; }
+.ws-landing main > section:first-child .bg-white { background: #111d35 !important; }
+.ws-landing main > section:first-child .border-slate-100,
+.ws-landing main > section:first-child .border-slate-200 { border-color: rgba(148,163,184,.16) !important; }
+.ws-landing main > section:first-child .bg-slate-50,
+.ws-landing main > section:first-child aside { background: #0d172b !important; }
+.ws-landing main > section:first-child h2,
+.ws-landing main > section:first-child h3,
+.ws-landing main > section:first-child .text-slate-900,
+.ws-landing main > section:first-child .text-slate-800,
+.ws-landing main > section:first-child .text-slate-700 { color: #e8eefb !important; }
+.ws-landing main > section:first-child .text-slate-500,
+.ws-landing main > section:first-child .text-slate-400 { color: #8ea0bf !important; }
+.ws-landing main > section:first-child .bg-blue-600 { background: linear-gradient(110deg,#4779f5,#8055e9) !important; }
+.ws-landing main > section:nth-child(2),
+.ws-landing main > section:nth-child(4),
+.ws-landing main > section:nth-child(6) { background: #0d172b !important; border-color: rgba(148,163,184,.12) !important; }
+.ws-landing main > section:nth-child(3),
+.ws-landing main > section:nth-child(5) { background: #080e1c !important; }
+.ws-landing main > section h2,
+.ws-landing main > section h3 { color: #f1f5ff !important; }
+.ws-landing main > section p { color: #9eacc7; }
+.ws-landing main > section article,
+.ws-landing main > section .rounded-2xl.border { background: linear-gradient(145deg,rgba(23,37,65,.9),rgba(13,23,43,.96)) !important; border-color: rgba(148,163,184,.15) !important; box-shadow: 0 18px 55px -42px rgba(0,0,0,.9); }
+.ws-landing main > section article:hover { border-color: rgba(129,140,248,.42) !important; box-shadow: 0 25px 70px -42px rgba(79,70,229,.55); }
+.ws-landing main > section .text-slate-950,
+.ws-landing main > section .text-slate-900,
+.ws-landing main > section .text-slate-800 { color: #eaf0ff !important; }
+.ws-landing main > section .text-slate-600,
+.ws-landing main > section .text-slate-500,
+.ws-landing main > section .text-slate-400 { color: #9eacc7 !important; }
+.ws-landing main > section .border-slate-200,
+.ws-landing main > section .border-slate-100 { border-color: rgba(148,163,184,.15) !important; }
+.ws-landing main > section.bg-slate-950 { background: linear-gradient(130deg,#111b35,#1c1c4a 55%,#102d49) !important; }
+.ws-landing footer { background: #080e1c !important; border-color: rgba(148,163,184,.14) !important; color: #9eacc7 !important; }
+.ws-landing footer a { color: #cbd5e1 !important; }
+.ws-landing main > section a.bg-blue-700,
+.ws-landing main > section a.bg-blue-600 { background: linear-gradient(110deg,#4779f5,#8055e9) !important; color: #fff !important; }
+.ws-landing main > section .bg-blue-50 { background: rgba(59,130,246,.16) !important; color: #93c5fd !important; }
+.ws-landing main > section .bg-violet-50 { background: rgba(139,92,246,.16) !important; color: #c4b5fd !important; }
+.ws-landing main > section .bg-emerald-50 { background: rgba(16,185,129,.14) !important; color: #6ee7b7 !important; }
+.ws-landing main > section .bg-orange-50 { background: rgba(249,115,22,.14) !important; color: #fdba74 !important; }
+.ws-landing main > section .bg-cyan-50 { background: rgba(6,182,212,.14) !important; color: #67e8f9 !important; }
+.ws-landing main > section .bg-rose-50 { background: rgba(244,63,94,.14) !important; color: #fda4af !important; }
+.ws-landing main > section:first-child > div:first-of-type { opacity: .7; }
+
+@media (max-width: 640px) {
+  .ws-dashboard > section:first-child { border-radius: 22px !important; }
+  .ws-landing main > section:first-child { overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-app-shell *, .ws-app-shell *::before, .ws-app-shell *::after { transition-duration: .01ms !important; }
+}
