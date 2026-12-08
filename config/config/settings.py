@@ -41,6 +41,10 @@ ALLOWED_HOSTS = config(
     default='localhost,127.0.0.1'
 )
 
+# Temporary ngrok host for local eSewa sandbox callback testing.
+if 'yoyo-dormitory-lesser.ngrok-free.dev' not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append('yoyo-dormitory-lesser.ngrok-free.dev')
+
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
     cast=lambda value: [
