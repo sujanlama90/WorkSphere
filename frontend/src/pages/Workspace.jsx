@@ -121,6 +121,8 @@ function Workspace() {
   const [reviewStatus, setReviewStatus] = useState('')
   const [reviewFeedback, setReviewFeedback] = useState('')
   const [reviewManager, setReviewManager] = useState('')
+  const [reviewAmount, setReviewAmount] = useState('')
+  const [reviewAdvance, setReviewAdvance] = useState('30.00')
   const [resubmitTarget, setResubmitTarget] = useState(null)
   const [resubmitText, setResubmitText] = useState('')
   const [joinReviewTarget, setJoinReviewTarget] = useState(null)
@@ -391,6 +393,8 @@ function Workspace() {
     setReviewStatus(decision)
     setReviewFeedback('')
     setReviewManager('')
+    setReviewAmount('')
+    setReviewAdvance('30.00')
   }
 
   const reviewRequest = async (event) => {
@@ -402,7 +406,11 @@ function Workspace() {
     }
     try {
       const payload = { status: reviewStatus, admin_feedback: reviewFeedback.trim() }
-      if (reviewStatus === 'APPROVED') payload.project_manager = Number(reviewManager)
+      if (reviewStatus === 'APPROVED') {
+        payload.project_manager = Number(reviewManager)
+        payload.total_amount = reviewAmount
+        payload.advance_percentage = reviewAdvance
+      }
       await api.post(`projects/requests/${reviewTarget.id}/review/`, payload)
       setReviewTarget(null)
       setNotice('Request reviewed.')
@@ -591,7 +599,11 @@ function Workspace() {
 
       {reviewTarget && <Modal title="Review project request" subtitle={reviewTarget.name} onClose={() => setReviewTarget(null)}>
         <form onSubmit={reviewRequest} className="space-y-4">
-          {reviewStatus === 'APPROVED' ? <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project manager *</span><select required value={reviewManager} onChange={(event) => setReviewManager(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="">Select a manager</option>{users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => <option key={item.id} value={item.id}>{item.first_name ? `${item.first_name} ${item.last_name}` : item.username}</option>)}</select></label> : <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Feedback for the client *</span><textarea required rows={4} value={reviewFeedback} onChange={(event) => setReviewFeedback(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Explain what is needed or why the request was declined." /></label>}
+          {reviewStatus === 'APPROVED' ? <>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project manager *</span><select required value={reviewManager} onChange={(event) => setReviewManager(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="">Select a manager</option>{users.filter((item) => item.role === 'PROJECT_MANAGER' && item.is_active).map((item) => <option key={item.id} value={item.id}>{item.first_name ? `${item.first_name} ${item.last_name}` : item.username}</option>)}</select></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Project amount (NPR) *</span><input required type="number" min="0.01" step="0.01" value={reviewAmount} onChange={(event) => setReviewAmount(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Enter agreed project amount" /></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Advance payment (%) *</span><input required type="number" min="0.01" max="99.99" step="0.01" value={reviewAdvance} onChange={(event) => setReviewAdvance(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+          </> : <label className="block"><span className="mb-1.5 block text-xs font-semibold text-slate-600">Feedback for the client *</span><textarea required rows={4} value={reviewFeedback} onChange={(event) => setReviewFeedback(event.target.value)} className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" placeholder="Explain what is needed or why the request was declined." /></label>}
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => setReviewTarget(null)} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600">Cancel</button><button className="rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white">{reviewStatus === 'APPROVED' ? 'Approve request' : reviewStatus === 'REJECTED' ? 'Reject request' : 'Request information'}</button></div>
         </form>
       </Modal>}
