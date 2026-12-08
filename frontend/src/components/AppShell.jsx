@@ -124,7 +124,7 @@ function AppShell() {
   useEffect(() => {
     if (!user) return undefined
     let active = true
-    api.get('notifications/notifications/')
+    api.get('notifications/')
       .then((response) => {
         const payload = response.data
         const items = Array.isArray(payload) ? payload : payload?.results || []
