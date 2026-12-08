@@ -423,12 +423,15 @@ class ProjectViewSet(ModelViewSet):
         project = self.get_object()
         project = Project.objects.select_for_update().get(pk=project.pk)
 
-        if not Payment.objects.filter(project=project).exists():
+        if (
+            not Payment.objects.filter(project=project).exists()
+            and not project.deliverables.exists()
+        ):
             return Response(
                 {
                     "detail": (
-                        "This project has no payment records. Use permanent "
-                        "Delete instead of Archive."
+                        "This project has no payment or protected delivery records. "
+                        "Use permanent Delete instead of Archive."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST
