@@ -182,7 +182,10 @@ function PaymentCenter() {
                 <button disabled={paying !== null} onClick={() => startPayment(project, 'FULL')} className="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50">{paying === `${project.id}-FULL` ? 'Redirecting…' : 'Pay in full'}</button>
                 <button disabled={paying !== null} onClick={() => startMockPayment(project, 'ADVANCE')} className="rounded-lg border border-violet-200 px-3 py-2 font-bold text-violet-700 hover:bg-violet-50 disabled:opacity-50">{paying === `${project.id}-ADVANCE-MOCK` ? 'Creating…' : 'Test advance (mock)'}</button>
                 <button disabled={paying !== null} onClick={() => startMockPayment(project, 'FULL')} className="rounded-lg border border-violet-200 px-3 py-2 font-bold text-violet-700 hover:bg-violet-50 disabled:opacity-50">{paying === `${project.id}-FULL-MOCK` ? 'Creating…' : 'Test full (mock)'}</button>
-              </> : project.status === 'COMPLETED' && <button disabled={paying !== null} onClick={() => startPayment(project, 'FINAL')} className="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50">{paying === `${project.id}-FINAL` ? 'Redirecting…' : 'Pay final balance'}</button>}
+              </> : project.status === 'COMPLETED' && <>
+                <button disabled={paying !== null} onClick={() => startPayment(project, 'FINAL')} className="rounded-lg bg-blue-600 px-3 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50">{paying === `${project.id}-FINAL` ? 'Redirecting…' : 'Pay final balance'}</button>
+                <button disabled={paying !== null} onClick={() => startMockPayment(project, 'FINAL')} className="rounded-lg border border-violet-200 px-3 py-2 font-bold text-violet-700 hover:bg-violet-50 disabled:opacity-50">{paying === `${project.id}-FINAL-MOCK` ? 'Creating…' : 'Test final (mock)'}</button>
+              </>}
             </div>}
           </div>
           {project.total_amount <= 0 && <p className="text-[11px] text-slate-400">A project amount has not been configured.</p>}
