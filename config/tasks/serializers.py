@@ -233,6 +233,11 @@ class CommentSerializer(serializers.ModelSerializer):
                     )
                 })
 
+        if task and task.project.is_archived:
+            raise serializers.ValidationError({
+                'task': 'Comments cannot be added or changed on archived projects.'
+            })
+
         if not request:
             return attrs
 
@@ -322,6 +327,11 @@ class TaskAttachmentSerializer(serializers.ModelSerializer):
             'task',
             self.instance.task if self.instance else None
         )
+
+        if task and task.project.is_archived:
+            raise serializers.ValidationError({
+                'task': 'Attachments cannot be added or changed on archived projects.'
+            })
 
         # Task cannot be changed after attachment creation
         if self.instance and 'task' in attrs:
