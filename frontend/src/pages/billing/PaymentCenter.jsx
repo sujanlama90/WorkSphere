@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowUpRight, CheckCircle2, CreditCard, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, CreditCard, RefreshCw, ShieldCheck } from 'lucide-react'
 import api from '../../api/axios'
 
 const rows = (value) => Array.isArray(value) ? value : value?.results || []
@@ -18,7 +18,6 @@ function PaymentCenter() {
   const [loading, setLoading] = useState(true)
   const [paying, setPaying] = useState(null)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -52,7 +51,6 @@ function PaymentCenter() {
   const startPayment = async (project, paymentType) => {
     setPaying(`${project.id}-${paymentType}`)
     setError('')
-    setNotice('')
     try {
       const response = await api.post('payments/initiate/', { project: project.id, payment_type: paymentType })
       const { payment_url: paymentUrl, payment_data: paymentData } = response.data
@@ -85,7 +83,6 @@ function PaymentCenter() {
       </section>
 
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
-      {notice && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{notice}</div>}
 
       <section className="grid gap-4 sm:grid-cols-3">
         <article className="rounded-2xl border border-slate-200 bg-white p-5"><p className="text-xs font-semibold text-slate-500">Verified payments</p><p className="mt-2 text-2xl font-bold text-slate-950">{money(payments.filter((item) => item.status === 'PAID').reduce((sum, item) => sum + Number(item.amount), 0))}</p></article>
