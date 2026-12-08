@@ -291,6 +291,46 @@ class TimeTrackingAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
 
+    def test_project_manager_cannot_stop_employee_running_timer(self):
+
+        time_entry = TimeEntry.objects.create(
+            task=self.task,
+            user=self.employee,
+            start_time=timezone.now()
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        response = self.client.post(
+            self.stop_url,
+            {"time_entry": time_entry.id}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+        time_entry.refresh_from_db()
+        self.assertIsNone(time_entry.end_time)
+
+    def test_admin_cannot_stop_employee_running_timer(self):
+
+        time_entry = TimeEntry.objects.create(
+            task=self.task,
+            user=self.employee,
+            start_time=timezone.now()
+        )
+
+        self.client.force_authenticate(self.admin)
+
+        response = self.client.post(
+            self.stop_url,
+            {"time_entry": time_entry.id}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+        time_entry.refresh_from_db()
+        self.assertIsNone(time_entry.end_time)
+
     def test_user_cannot_stop_already_stopped_timer(self):
 
         time_entry = TimeEntry.objects.create(
