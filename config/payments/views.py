@@ -88,6 +88,22 @@ class InitiateEsewaPaymentView(APIView):
 
         project_id = request.data.get("project")
         payment_type = request.data.get("payment_type")
+        gateway = request.data.get("gateway", "ESEWA")
+
+        if gateway not in ("ESEWA", "MOCK"):
+            return Response(
+                {"error": "Invalid payment gateway."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if gateway == "MOCK" and not (
+            settings.DEBUG
+            and getattr(settings, "ENABLE_MOCK_PAYMENTS", False)
+        ):
+            return Response(
+                {"error": "Mock payments are disabled."},
+                status=status.HTTP_404_NOT_FOUND
+            )
 
         if not project_id or not payment_type:
             return Response(
@@ -216,7 +232,24 @@ class InitiateEsewaPaymentView(APIView):
                 project=project,
                 client=request.user,
                 payment_type=payment_type,
-                amount=amount
+                amount=amount,
+                transaction_code="MOCK_PENDING" if gateway == "MOCK" else None,
+            )
+
+        if gateway == "MOCK":
+            return Response(
+                {
+                    "message": "Mock payment created. Ask an Admin to confirm it.",
+                    "payment_id": payment.id,
+                    "project": project.name,
+                    "payment_type": payment.payment_type,
+                    "amount": str(amount),
+                    "status": payment.status,
+                    "gateway": "MOCK",
+                    "mock_payment": True,
+                    "note": "No real money is transferred in mock mode.",
+                },
+                status=status.HTTP_201_CREATED
             )
 
         esewa_data = {
@@ -682,6 +715,12 @@ class MockPaymentVerificationView(APIView):
                     {
                         "error": "Only pending payments can be verified."
                     },
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if payment.transaction_code != "MOCK_PENDING":
+                return Response(
+                    {"error": "Only mock transactions can be mock-verified."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
