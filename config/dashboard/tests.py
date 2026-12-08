@@ -61,6 +61,7 @@ class DashboardAPITestCase(APITestCase):
             name="Website Development",
             description="Develop company website",
             client=self.client_obj,
+            client_user=self.client_user,
             project_manager=self.manager,
             start_date=today,
             deadline=today + timedelta(days=30),
@@ -71,6 +72,7 @@ class DashboardAPITestCase(APITestCase):
             name="Mobile Application",
             description="Develop mobile application",
             client=self.client_obj,
+            client_user=self.client_user,
             project_manager=self.manager,
             start_date=today - timedelta(days=30),
             deadline=today - timedelta(days=1),
@@ -182,6 +184,24 @@ class DashboardAPITestCase(APITestCase):
         self.assertEqual(response.data['total_clients'], 1)
         self.assertEqual(response.data['total_employees'], 1)
         self.assertEqual(response.data['total_project_managers'], 1)
+
+    def test_client_cannot_view_colleagues_dashboard(self):
+        colleague = User.objects.create_user(
+            username="colleague",
+            email="colleague@example.com",
+            password="testpass123",
+            role="CLIENT",
+            client=self.client_obj
+        )
+        self.client.force_authenticate(colleague)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['total_projects'], 0)
+        self.assertEqual(response.data['total_tasks'], 0)
+        self.assertEqual(response.data['total_employees'], 0)
+        self.assertEqual(response.data['total_project_managers'], 0)
 
     def test_unauthenticated_user_cannot_view_dashboard(self):
 
