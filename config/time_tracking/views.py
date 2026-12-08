@@ -54,13 +54,14 @@ class StartTimerView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        # Completed task validation
-        if task.status == 'COMPLETED':
+        # Employees may track time only while a task is actionable.
+        # IN_REVIEW tasks have been submitted to the PM, and COMPLETED
+        # tasks are finished, so neither can receive new time entries.
+        if task.status not in ['TODO', 'IN_PROGRESS']:
             return Response(
                 {
                     'error': (
-                        'You cannot track time '
-                        'for a completed task.'
+                        'You can track time only on TODO or IN_PROGRESS tasks.'
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST
