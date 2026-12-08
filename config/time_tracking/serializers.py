@@ -7,6 +7,8 @@ from .models import TimeEntry
 
 
 class TimeEntrySerializer(serializers.ModelSerializer):
+    task_title = serializers.CharField(source='task.title', read_only=True)
+
 
     class Meta:
         model = TimeEntry
@@ -14,6 +16,7 @@ class TimeEntrySerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'task',
+            'task_title',
             'user',
             'description',
             'start_time',
