@@ -8,6 +8,7 @@ from rest_framework import serializers
 from django.urls import reverse
 
 from accounts.models import User
+from accounts.serailizer import ProfilePictureURLField
 
 from .models import (
     Ticket,
@@ -243,6 +244,10 @@ class TicketSerializer(serializers.ModelSerializer):
 class TicketCommentSerializer(serializers.ModelSerializer):
 
     user = serializers.StringRelatedField(read_only=True)
+    user_profile_picture_url = ProfilePictureURLField(
+        source='user.profile_picture',
+        read_only=True
+    )
 
     class Meta:
         model = TicketComment
@@ -251,6 +256,7 @@ class TicketCommentSerializer(serializers.ModelSerializer):
             'id',
             'ticket',
             'user',
+            'user_profile_picture_url',
             'message',
             'created_at',
             'updated_at',
