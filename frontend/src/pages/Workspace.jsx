@@ -11,6 +11,7 @@ import {
   Clock3,
   Download,
   FileText,
+  FileArchive,
   FolderKanban,
   Plus,
   RefreshCw,
