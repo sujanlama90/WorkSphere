@@ -106,6 +106,7 @@ class ProjectAPITestCase(APITestCase):
             "name": "New Project",
             "description": "New project description",
             "client": self.client_company.id,
+            "client_user": self.client_user.id,
             "project_manager": self.manager.id,
             "employees": [self.employee.id],
             "start_date": str(date.today()),
@@ -137,6 +138,24 @@ class ProjectAPITestCase(APITestCase):
         self.assertTrue(
             Project.objects.filter(name="New Project").exists()
         )
+
+    def test_admin_cannot_create_project_without_client_user(self):
+        self.client.force_authenticate(user=self.admin)
+
+        data = self.project_data()
+        data.pop("client_user")
+
+        response = self.client.post(
+            self.url,
+            data,
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+        self.assertIn("client_user", response.data)
 
     def test_manager_cannot_create_project(self):
         self.client.force_authenticate(user=self.manager)
