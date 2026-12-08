@@ -148,6 +148,12 @@ class InitiateEsewaPaymentView(APIView):
                 id=project.id
             )
 
+            if project.is_archived:
+                return Response(
+                    {"error": "Payments cannot be initiated for an archived project."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
             paid_total = (
                 Payment.objects.filter(
                     project=project,
