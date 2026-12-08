@@ -15,18 +15,26 @@ def send_work_sphere_email(
 ):
     """
     Reusable HTML email service for WorkSphere.
+    Includes a permanent link to the frontend website in every email.
     """
 
     if not recipient_email:
         return False
 
     try:
+        site_url = getattr(
+            settings,
+            "FRONTEND_URL",
+            "http://localhost:5173"
+        ).rstrip("/")
+
         context = {
             "title": title,
             "name": name,
             "message": message,
             "action_url": action_url,
             "action_text": action_text,
+            "site_url": site_url,
         }
 
         html_message = render_to_string(
@@ -34,7 +42,11 @@ def send_work_sphere_email(
             context
         )
 
-        plain_message = strip_tags(html_message)
+        # Keep the website address visible in plain-text email clients too.
+        plain_message = (
+            f"{strip_tags(html_message)}\n\n"
+            f"Visit WorkSphere: {site_url}"
+        )
 
         send_mail(
             subject=subject,
