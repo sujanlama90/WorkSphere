@@ -130,6 +130,12 @@ class InitiateEsewaPaymentView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
+        if project.is_archived:
+            return Response(
+                {"error": "Payments cannot be initiated for an archived project."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         if project.total_amount <= Decimal("0.00"):
             return Response(
                 {"error": "Project amount must be greater than zero."},
