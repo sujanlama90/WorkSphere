@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import {
   ArrowUpRight,
   BriefcaseBusiness,
+  FileText,
   CalendarClock,
   CheckCircle2,
   Clock3,
@@ -121,7 +122,7 @@ function Dashboard() {
   }, [])
 
   useEffect(() => {
-    loadDashboard()
+    Promise.resolve().then(loadDashboard)
   }, [loadDashboard])
 
   const copy = user?.role === 'CLIENT' && !user.client
