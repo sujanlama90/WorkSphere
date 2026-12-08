@@ -40,7 +40,7 @@ const statusOptions = {
   'join-requests': ['PENDING', 'APPROVED', 'REJECTED'],
   tasks: ['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'COMPLETED'],
   tickets: ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'],
-  requests: ['PENDING', 'APPROVED', 'REJECTED', 'NEEDS_INFORMATION'],
+  requests: ['PENDING', 'NEEDS_INFORMATION', 'APPROVED', 'REJECTED', 'CANCELLED'],
 }
 
 const priorityOptions = ['LOW', 'MEDIUM', 'HIGH', 'URGENT']
@@ -482,6 +482,21 @@ function Workspace() {
     }
   }
 
+  const cancelProjectRequest = async (item) => {
+    const confirmed = window.confirm(
+      `Cancel project request "${item.name}"? This action cannot be undone.`
+    )
+    if (!confirmed) return
+    setError('')
+    try {
+      await api.post(`projects/requests/${item.id}/cancel/`)
+      setNotice('Project request cancelled successfully.')
+      await loadSection()
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
   const openJoinReview = (item, status) => {
     setJoinReviewTarget(item)
     setJoinReviewStatus(status)
@@ -614,7 +629,7 @@ function Workspace() {
               {section === 'clients' && <ClientsView items={filteredData} onEdit={openForm} onDelete={removeClient} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
               {section === 'join-requests' && <JoinRequestsView items={filteredData} role={user.role} onReview={openJoinReview} />}
               {section === 'projects' && <ProjectsView items={filteredData} clients={clients} users={users} user={user} onViewDetails={setProjectDetails} onEdit={openForm} onDelete={deleteResource} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
-              {section === 'requests' && <RequestsView items={filteredData} role={user.role} onReview={openReview} onResubmit={(item) => { setResubmitTarget(item); setResubmitText('') }} />}
+              {section === 'requests' && <RequestsView items={filteredData} role={user.role} onReview={openReview} onResubmit={(item) => { setResubmitTarget(item); setResubmitText('') }} onCancel={cancelProjectRequest} />}
               {section === 'tasks' && <TasksView items={filteredData} projects={projects} user={user} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} />}
               {section === 'tickets' && <TicketsView items={filteredData} projects={projects} role={user.role} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} onComments={openTicketComments} />}
               {section === 'notifications' && <NotificationsView items={filteredData} onRead={markRead} />}
@@ -756,8 +771,8 @@ function JoinRequestsView({ items, role, onReview }) {
   </div>
 }
 
-function RequestsView({ items, role, onReview, onResubmit }) {
-  return <div className="space-y-4">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-600">Request #{item.id} · {item.client_name || 'Your organization'}{item.requested_by_name && ` · Submitted by ${item.requested_by_name}`}</p><h3 className="mt-1 text-lg font-bold">{item.name}</h3><p className="mt-1 text-xs text-slate-500">{displayStatus(item.project_type || 'OTHER')}</p></div><StatusPill value={item.status} /></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{item.description}</p>{item.requirements && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><strong>Requirements:</strong> {item.requirements}</p>}<div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500"><span>Expected start: {item.expected_start_date}</span><span>Expected deadline: {item.expected_deadline}</span></div>{item.admin_feedback && <p className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800"><strong>Feedback:</strong> {item.admin_feedback}</p>}{role === 'ADMIN' && ['PENDING', 'NEEDS_INFORMATION'].includes(item.status) && <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button onClick={() => onReview(item, 'APPROVED')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Approve & create project</button><button onClick={() => onReview(item, 'NEEDS_INFORMATION')} className="rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">Request more information</button><button onClick={() => onReview(item, 'REJECTED')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">Reject</button></div>}{role === 'CLIENT' && item.status === 'NEEDS_INFORMATION' && <button onClick={() => onResubmit(item)} className="mt-4 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Resubmit information</button>}</article>)}<EmptyState show={!items.length} title="No project requests" body={role === 'CLIENT' ? 'Submit a request to begin discussing a new project. If your account is not linked to a company yet, request company access first.' : 'There are no requests waiting for review.'} /></div>
+function RequestsView({ items, role, onReview, onResubmit, onCancel }) {
+  return <div className="space-y-4">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-blue-600">Request #{item.id} · {item.client_name || 'Your organization'}{item.requested_by_name && ` · Submitted by ${item.requested_by_name}`}</p><h3 className="mt-1 text-lg font-bold">{item.name}</h3><p className="mt-1 text-xs text-slate-500">{displayStatus(item.project_type || 'OTHER')}</p></div><StatusPill value={item.status} /></div><p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-600">{item.description}</p>{item.requirements && <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-600"><strong>Requirements:</strong> {item.requirements}</p>}<div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-500"><span>Expected start: {item.expected_start_date}</span><span>Expected deadline: {item.expected_deadline}</span></div>{item.admin_feedback && <p className="mt-4 rounded-xl border border-amber-100 bg-amber-50 p-3 text-sm text-amber-800"><strong>Feedback:</strong> {item.admin_feedback}</p>}{role === 'ADMIN' && ['PENDING', 'NEEDS_INFORMATION'].includes(item.status) && <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4"><button onClick={() => onReview(item, 'APPROVED')} className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white">Approve & create project</button><button onClick={() => onReview(item, 'NEEDS_INFORMATION')} className="rounded-lg border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-800">Request more information</button><button onClick={() => onReview(item, 'REJECTED')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700">Reject</button></div>}{role === 'CLIENT' && item.status === 'NEEDS_INFORMATION' && <button onClick={() => onResubmit(item)} className="mt-4 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Resubmit information</button>}{role === 'CLIENT' && ['PENDING', 'NEEDS_INFORMATION'].includes(item.status) && <div className="mt-4 border-t border-slate-100 pt-4"><button onClick={() => onCancel(item)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50">Cancel request</button></div>}</article>)}<EmptyState show={!items.length} title="No project requests" body={role === 'CLIENT' ? 'Submit a request to begin discussing a new project. If your account is not linked to a company yet, request company access first.' : 'There are no requests waiting for review.'} /></div>
 }
 
 function TasksView({ items, projects, user, onEdit, onDelete, onStatus }) {
