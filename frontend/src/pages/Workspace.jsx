@@ -764,7 +764,10 @@ function NotificationsView({ items, onRead }) {
 
 function TimeView({ items, tasks, activeTimer, role, form, setForm, onStart, onStop }) {
   const isEmployee = role === 'EMPLOYEE'
-  const availableTasks = tasks.filter((task, index, list) => list.findIndex((entry) => entry.id === task.id) === index)
+  const availableTasks = tasks.filter((task, index, list) =>
+    ['TODO', 'IN_PROGRESS'].includes(task.status) &&
+    list.findIndex((entry) => entry.id === task.id) === index
+  )
   const runningEntries = items.filter((item) => !item.end_time)
   const completedEntries = items.filter((item) => item.end_time)
 
