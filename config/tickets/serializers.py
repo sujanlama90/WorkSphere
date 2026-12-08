@@ -95,6 +95,11 @@ class TicketSerializer(serializers.ModelSerializer):
                 'project': 'Project is required.'
             })
 
+        if project.is_archived:
+            raise serializers.ValidationError({
+                'project': 'Tickets cannot be created or modified for an archived project.'
+            })
+
         # New tickets are allowed only for active project statuses.
         if self.instance is None:
 
