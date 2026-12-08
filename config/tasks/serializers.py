@@ -11,6 +11,15 @@ from accounts.models import User
 
 class TaskSerializer(serializers.ModelSerializer):
 
+    project_name = serializers.CharField(source='project.name', read_only=True)
+    assigned_to_name = serializers.SerializerMethodField()
+
+    def get_assigned_to_name(self, obj):
+        if not obj.assigned_to:
+            return None
+        full_name = obj.assigned_to.get_full_name().strip()
+        return full_name or obj.assigned_to.username
+
     assigned_to = serializers.PrimaryKeyRelatedField(
         queryset=User.objects.filter(
             role=User.Role.EMPLOYEE,
@@ -25,9 +34,11 @@ class TaskSerializer(serializers.ModelSerializer):
         fields = [
             'id',
             'project',
+            'project_name',
             'title',
             'description',
             'assigned_to',
+            'assigned_to_name',
             'created_by',
             'status',
             'priority',
