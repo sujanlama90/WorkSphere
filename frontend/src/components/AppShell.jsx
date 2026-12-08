@@ -145,7 +145,7 @@ function AppShell() {
       ...group,
       items: group.items.filter((item) => {
         if (!item.roles.includes(user?.role)) return false
-        if (user?.role === 'CLIENT' && !user.client) return ['/dashboard', '/workspace/join-requests', '/workspace/notifications'].includes(item.path)
+        if (user?.role === 'CLIENT' && !user.client) return ['/dashboard', '/workspace/join-requests', '/workspace/notifications', '/change-password'].includes(item.path)
         if (user?.role === 'CLIENT' && user.client && item.path === '/workspace/join-requests') return false
         return true
       }),
