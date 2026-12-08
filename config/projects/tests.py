@@ -9,6 +9,7 @@ from rest_framework import status
 from accounts.models import User
 from clients.models import Client
 from .models import Project, ProjectRequest
+from payments.models import Payment
 from notifications.models import Notification
 from audit_logs.models import AuditLog
 
@@ -337,6 +338,118 @@ class ProjectAPITestCase(APITestCase):
             self.project.description,
             "Updated project description"
         )
+
+    def test_admin_cannot_complete_project_without_verified_payment(self):
+        self.client.force_authenticate(user=self.admin)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {"status": Project.Status.COMPLETED},
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+        self.assertIn("verified Advance or Full Payment", response.data["status"][0])
+
+        self.project.refresh_from_db()
+        self.assertNotEqual(self.project.status, Project.Status.COMPLETED)
+
+    def test_manager_cannot_complete_project_without_verified_payment(self):
+        self.client.force_authenticate(user=self.manager)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {"status": Project.Status.COMPLETED},
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+        self.project.refresh_from_db()
+        self.assertNotEqual(self.project.status, Project.Status.COMPLETED)
+
+    def test_admin_can_complete_project_after_verified_advance_payment(self):
+        self.project.total_amount = Decimal("1000.00")
+        self.project.save(update_fields=["total_amount"])
+
+        Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.ADVANCE,
+            amount=Decimal("300.00"),
+            status=Payment.PaymentStatus.PAID,
+            transaction_code="VERIFIED-ADVANCE",
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {"status": Project.Status.COMPLETED},
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, Project.Status.COMPLETED)
+
+    def test_admin_can_complete_project_after_verified_full_payment(self):
+        self.project.total_amount = Decimal("1000.00")
+        self.project.save(update_fields=["total_amount"])
+
+        Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.FULL,
+            amount=Decimal("1000.00"),
+            status=Payment.PaymentStatus.PAID,
+            transaction_code="VERIFIED-FULL",
+        )
+
+        self.client.force_authenticate(user=self.admin)
+
+        url = reverse(
+            'projects-detail',
+            kwargs={'pk': self.project.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {"status": Project.Status.COMPLETED},
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+            response.data
+        )
+        self.project.refresh_from_db()
+        self.assertEqual(self.project.status, Project.Status.COMPLETED)
 
     def test_employee_cannot_update_project(self):
         self.client.force_authenticate(user=self.employee)
