@@ -120,6 +120,7 @@ class ProjectRequest(models.Model):
         APPROVED = 'APPROVED', 'Approved'
         REJECTED = 'REJECTED', 'Rejected'
         NEEDS_INFORMATION = 'NEEDS_INFORMATION', 'Needs Information'
+        CANCELLED = 'CANCELLED', 'Cancelled'
 
     client = models.ForeignKey(
         Client,
