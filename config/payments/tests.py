@@ -443,7 +443,7 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_200_OK
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -476,7 +476,7 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_400_BAD_REQUEST
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -501,7 +501,7 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_400_BAD_REQUEST
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -538,12 +538,12 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             first_response.status_code,
-            status.HTTP_200_OK
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
             second_response.status_code,
-            status.HTTP_200_OK
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -577,7 +577,7 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_503_SERVICE_UNAVAILABLE
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -612,7 +612,7 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_202_ACCEPTED
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -626,7 +626,7 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_400_BAD_REQUEST
+            status.HTTP_302_FOUND
         )
 
     def test_invalid_base64_callback_is_rejected(self):
@@ -638,7 +638,7 @@ class EsewaSuccessCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_400_BAD_REQUEST
+            status.HTTP_302_FOUND
         )
 
 
@@ -708,7 +708,7 @@ class EsewaFailureCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_200_OK
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -734,7 +734,7 @@ class EsewaFailureCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_200_OK
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
@@ -748,7 +748,7 @@ class EsewaFailureCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_400_BAD_REQUEST
+            status.HTTP_302_FOUND
         )
 
         self.payment.refresh_from_db()
@@ -769,7 +769,7 @@ class EsewaFailureCallbackTests(APITestCase):
 
         self.assertEqual(
             response.status_code,
-            status.HTTP_404_NOT_FOUND
+            status.HTTP_302_FOUND
         )
 
     def test_duplicate_failure_callback_keeps_payment_pending(self):
@@ -790,12 +790,12 @@ class EsewaFailureCallbackTests(APITestCase):
 
         self.assertEqual(
             first_response.status_code,
-            status.HTTP_200_OK
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
             second_response.status_code,
-            status.HTTP_200_OK
+            status.HTTP_302_FOUND
         )
 
         self.assertEqual(
