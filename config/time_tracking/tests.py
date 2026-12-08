@@ -187,6 +187,48 @@ class TimeTrackingAPITestCase(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
+    def test_employee_cannot_start_timer_on_in_review_task(self):
+
+        self.task.status = 'IN_REVIEW'
+        self.task.save(update_fields=['status'])
+        self.client.force_authenticate(self.employee)
+
+        response = self.client.post(
+            self.start_url,
+            {"task": self.task.id}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(TimeEntry.objects.filter(user=self.employee).exists())
+
+    def test_employee_cannot_start_timer_on_completed_task(self):
+
+        self.task.status = 'COMPLETED'
+        self.task.save(update_fields=['status'])
+        self.client.force_authenticate(self.employee)
+
+        response = self.client.post(
+            self.start_url,
+            {"task": self.task.id}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(TimeEntry.objects.filter(user=self.employee).exists())
+
+    def test_employee_can_start_timer_on_in_progress_task(self):
+
+        self.task.status = 'IN_PROGRESS'
+        self.task.save(update_fields=['status'])
+        self.client.force_authenticate(self.employee)
+
+        response = self.client.post(
+            self.start_url,
+            {"task": self.task.id}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+
     def test_client_cannot_start_timer(self):
 
         self.client.force_authenticate(self.client_user)
