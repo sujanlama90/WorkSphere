@@ -36,13 +36,18 @@ function Deliverables() {
     setLoading(true)
     setError('')
     try {
-      const [profile, projectItems, deliverableItems, paymentItems] = await Promise.all([
-        api.get('auth/profile/'),
+      const profile = await api.get('auth/profile/')
+      const currentUser = profile.data
+      setUser(currentUser)
+      if (!['ADMIN', 'PROJECT_MANAGER', 'CLIENT'].includes(currentUser.role)) {
+        setError('Your account does not have permission to view project deliverables.')
+        return
+      }
+      const [projectItems, deliverableItems, paymentItems] = await Promise.all([
         fetchAllPages('projects/'),
         fetchAllPages('projects/deliverables/'),
         fetchAllPages('payments/history/'),
       ])
-      setUser(profile.data)
       setProjects(projectItems)
       setItems(deliverableItems)
       setPayments(paymentItems)
