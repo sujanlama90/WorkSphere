@@ -485,6 +485,109 @@ class ProjectAPITestCase(APITestCase):
             status.HTTP_403_FORBIDDEN
         )
 
+    def test_project_manager_cannot_delete_project(self):
+        self.client.force_authenticate(user=self.manager)
+        url = reverse('projects-detail', kwargs={'pk': self.project.id})
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Project.objects.filter(pk=self.project.pk).exists())
+
+    def test_admin_can_permanently_delete_project_without_payment_records(self):
+        self.client.force_authenticate(user=self.admin)
+        project_id = self.project.id
+        url = reverse('projects-detail', kwargs={'pk': project_id})
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Project.objects.filter(pk=project_id).exists())
+
+    def test_admin_cannot_permanently_delete_project_with_any_payment_record(self):
+        payment = Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.ADVANCE,
+            amount=Decimal("300.00"),
+            status=Payment.PaymentStatus.PENDING,
+        )
+        self.client.force_authenticate(user=self.admin)
+        url = reverse('projects-detail', kwargs={'pk': self.project.id})
+        response = self.client.delete(url)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("Archive the project instead", str(response.data))
+        self.assertTrue(Project.objects.filter(pk=self.project.pk).exists())
+        self.assertTrue(Payment.objects.filter(pk=payment.pk).exists())
+
+    def test_admin_can_archive_project_with_payment_records_and_keep_history(self):
+        payment = Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.FULL,
+            amount=Decimal("1000.00"),
+            status=Payment.PaymentStatus.PAID,
+        )
+        self.client.force_authenticate(user=self.admin)
+        url = reverse('projects-archive', kwargs={'pk': self.project.id})
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.project.refresh_from_db()
+        self.assertTrue(self.project.is_archived)
+        self.assertIsNotNone(self.project.archived_at)
+        self.assertEqual(self.project.archived_by, self.admin)
+        self.assertTrue(Payment.objects.filter(pk=payment.pk).exists())
+
+    def test_admin_cannot_archive_project_without_payment_records(self):
+        self.client.force_authenticate(user=self.admin)
+        url = reverse('projects-archive', kwargs={'pk': self.project.id})
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.project.refresh_from_db()
+        self.assertFalse(self.project.is_archived)
+
+    def test_archived_projects_are_hidden_from_all_active_project_lists(self):
+        Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.FULL,
+            amount=Decimal("1000.00"),
+            status=Payment.PaymentStatus.PAID,
+        )
+        self.project.is_archived = True
+        self.project.archived_by = self.admin
+        self.project.save(update_fields=["is_archived", "archived_by"])
+
+        for user in [self.admin, self.manager, self.employee, self.client_user]:
+            self.client.force_authenticate(user=user)
+            response = self.client.get(self.url)
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+            self.assertEqual(response.data['count'], 0)
+
+        self.client.force_authenticate(user=self.admin)
+        archived_url = reverse('projects-archived')
+        archived_response = self.client.get(archived_url)
+        self.assertEqual(archived_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(archived_response.data['count'], 1)
+
+    def test_admin_can_restore_archived_project(self):
+        self.project.is_archived = True
+        self.project.archived_by = self.admin
+        self.project.save(update_fields=["is_archived", "archived_by"])
+        self.client.force_authenticate(user=self.admin)
+        url = reverse('projects-restore', kwargs={'pk': self.project.id})
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        self.project.refresh_from_db()
+        self.assertFalse(self.project.is_archived)
+        self.assertIsNone(self.project.archived_at)
+        self.assertIsNone(self.project.archived_by)
+
+    def test_project_manager_cannot_archive_or_restore_projects(self):
+        self.project.is_archived = True
+        self.project.save(update_fields=["is_archived"])
+        self.client.force_authenticate(user=self.manager)
+        archive_url = reverse('projects-archive', kwargs={'pk': self.project.id})
+        restore_url = reverse('projects-restore', kwargs={'pk': self.project.id})
+        self.assertEqual(self.client.post(archive_url).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.post(restore_url).status_code, status.HTTP_403_FORBIDDEN)
+
     # --------------------------------------------------
     # VALIDATION TESTS
     # --------------------------------------------------
