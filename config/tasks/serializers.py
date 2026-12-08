@@ -68,6 +68,12 @@ class TaskSerializer(serializers.ModelSerializer):
                     )
                 })
 
+        # Archived projects are read-only; no new task or task changes.
+        if project and project.is_archived:
+            raise serializers.ValidationError({
+                'project': 'Tasks cannot be created or modified for an archived project.'
+            })
+
         # Project must belong to an active client
         if project and not project.client.is_active:
             raise serializers.ValidationError({
