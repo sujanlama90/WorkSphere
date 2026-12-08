@@ -489,7 +489,7 @@ function Workspace() {
 
   const activeSection = visibleNavigation.find((item) => item.section === section)
   if (!activeSection && section !== 'reports') {
-    return <main className="p-8"><p>This section is not available for your account.</p><Link className="text-blue-700" to="/dashboard">Return to dashboard</Link></main>
+    return <div className="p-8"><p>This section is not available for your account.</p><Link className="text-blue-700" to="/dashboard">Return to dashboard</Link></div>
   }
   const PageIcon = activeSection?.icon || FileText
   const hasPendingJoinRequest = section === 'join-requests' && data.some((item) => item.status === 'PENDING')
@@ -510,7 +510,7 @@ function Workspace() {
 
   return (
     <div className="space-y-6">
-      <main className="mx-auto max-w-[1440px] space-y-6">
+      <div className="mx-auto max-w-[1440px] space-y-6">
 
           <section className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -548,7 +548,7 @@ function Workspace() {
               {section === 'activity' && <ActivityView items={filteredData} />}
             </>
           )}
-      </main>
+      </div>
 
       {formOpen && <Modal title={`${editing ? 'Edit' : 'Create'} ${sectionTitles[section]?.replace(/s$/, '') || 'item'}`} onClose={() => setFormOpen(false)}>
         <form onSubmit={saveForm} className="space-y-4">
