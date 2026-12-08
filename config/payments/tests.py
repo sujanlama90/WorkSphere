@@ -1008,3 +1008,150 @@ class MockPaymentVerificationTests(APITestCase):
             response.status_code,
             status.HTTP_404_NOT_FOUND
         )
+
+
+# ==================================================
+# CLIENT PAYMENT STATUS CHECK TESTS
+# ==================================================
+
+class EsewaPaymentStatusCheckTests(APITestCase):
+
+    def setUp(self):
+        self.company = Client.objects.create(
+            name="Status Check Company",
+            contact_person="Test Contact",
+            email="status-company@example.com",
+            phone="9800000000",
+            address="Kathmandu"
+        )
+        self.other_company = Client.objects.create(
+            name="Other Status Company",
+            contact_person="Other Contact",
+            email="other-status@example.com",
+            phone="9811111111",
+            address="Pokhara"
+        )
+        self.client_user = User.objects.create_user(
+            username="statusclient",
+            email="statusclient@example.com",
+            password="TestPassword@123",
+            role="CLIENT",
+            client=self.company
+        )
+        self.other_client = User.objects.create_user(
+            username="otherstatusclient",
+            email="otherstatusclient@example.com",
+            password="TestPassword@123",
+            role="CLIENT",
+            client=self.other_company
+        )
+        self.manager = User.objects.create_user(
+            username="statusmanager",
+            email="statusmanager@example.com",
+            password="TestPassword@123",
+            role="PROJECT_MANAGER"
+        )
+        self.project = Project.objects.create(
+            name="Status Check Project",
+            client=self.company,
+            client_user=self.client_user,
+            project_manager=self.manager,
+            start_date=date.today(),
+            deadline=date.today() + timedelta(days=30),
+            total_amount=Decimal("100000.00"),
+            advance_percentage=Decimal("30.00")
+        )
+        self.payment = Payment.objects.create(
+            project=self.project,
+            client=self.client_user,
+            payment_type=Payment.PaymentType.ADVANCE,
+            amount=Decimal("30000.00")
+        )
+        self.url = reverse(
+            "verify-esewa-payment",
+            kwargs={"payment_id": self.payment.id}
+        )
+
+    def test_client_can_verify_completed_payment(self):
+        self.client.force_authenticate(user=self.client_user)
+        with patch("payments.views.verify_esewa_transaction") as verify:
+            verify.return_value = {
+                "product_code": "EPAYTEST",
+                "transaction_uuid": str(self.payment.transaction_uuid),
+                "total_amount": "30000.00",
+                "status": "COMPLETE",
+                "ref_id": "ESEWA-REF-123",
+            }
+            response = self.client.post(self.url)
+
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.payment.status, Payment.PaymentStatus.PAID)
+        self.assertEqual(self.payment.transaction_code, "ESEWA-REF-123")
+
+    def test_not_found_marks_transaction_failed_for_retry(self):
+        self.client.force_authenticate(user=self.client_user)
+        with patch("payments.views.verify_esewa_transaction") as verify:
+            verify.return_value = {
+                "product_code": "EPAYTEST",
+                "transaction_uuid": str(self.payment.transaction_uuid),
+                "total_amount": "30000.00",
+                "status": "NOT_FOUND",
+                "ref_id": None,
+            }
+            response = self.client.post(self.url)
+
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.payment.status, Payment.PaymentStatus.FAILED)
+
+    def test_canceled_transaction_is_failed(self):
+        self.client.force_authenticate(user=self.client_user)
+        with patch("payments.views.verify_esewa_transaction") as verify:
+            verify.return_value = {
+                "product_code": "EPAYTEST",
+                "transaction_uuid": str(self.payment.transaction_uuid),
+                "total_amount": "30000.00",
+                "status": "CANCELED",
+                "ref_id": "CANCEL-123",
+            }
+            response = self.client.post(self.url)
+
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.payment.status, Payment.PaymentStatus.FAILED)
+
+    def test_pending_status_keeps_transaction_pending(self):
+        self.client.force_authenticate(user=self.client_user)
+        with patch("payments.views.verify_esewa_transaction") as verify:
+            verify.return_value = {
+                "product_code": "EPAYTEST",
+                "transaction_uuid": str(self.payment.transaction_uuid),
+                "total_amount": "30000.00",
+                "status": "PENDING",
+                "ref_id": None,
+            }
+            response = self.client.post(self.url)
+
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.payment.status, Payment.PaymentStatus.PENDING)
+
+    def test_unavailable_esewa_keeps_transaction_pending(self):
+        self.client.force_authenticate(user=self.client_user)
+        with patch("payments.views.verify_esewa_transaction", return_value=None):
+            response = self.client.post(self.url)
+
+        self.payment.refresh_from_db()
+        self.assertEqual(response.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+        self.assertEqual(self.payment.status, Payment.PaymentStatus.PENDING)
+
+    def test_other_client_cannot_check_transaction(self):
+        self.client.force_authenticate(user=self.other_client)
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_non_client_cannot_check_transaction(self):
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
