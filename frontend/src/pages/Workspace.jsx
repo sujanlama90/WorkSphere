@@ -26,6 +26,7 @@ const workspaceSections = [
   { section: 'clients', icon: Users, roles: ['ADMIN', 'PROJECT_MANAGER'] },
   { section: 'join-requests', icon: Users, roles: ['ADMIN', 'CLIENT'] },
   { section: 'projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+  { section: 'archived-projects', icon: FileArchive, roles: ['ADMIN'] },
   { section: 'requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
   { section: 'tasks', icon: CheckCircle2, roles: ['ADMIN', 'PROJECT_MANAGER'] },
   { section: 'tickets', icon: Ticket, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
@@ -49,6 +50,7 @@ const sectionTitles = {
   clients: 'Client directory',
   'join-requests': 'Company access requests',
   projects: 'Projects',
+  'archived-projects': 'Archived projects',
   requests: 'Project requests',
   tasks: 'Tasks',
   tickets: 'Support tickets',
@@ -139,6 +141,7 @@ function Workspace() {
         clients: 'clients/clients/',
         'join-requests': 'clients/join-requests/',
         projects: 'projects/',
+        'archived-projects': 'projects/archived/',
         requests: 'projects/requests/',
         tasks: 'tasks/',
         tickets: 'tickets/tickets/',
@@ -157,6 +160,7 @@ function Workspace() {
       const items = listData(response.data)
       setData(items)
       if (section === 'projects') setProjects(items)
+      if (section === 'archived-projects') setProjects(items)
       if (section === 'clients') setClients(items)
       if (section === 'time') {
         if (user.role === 'EMPLOYEE') {
@@ -178,11 +182,11 @@ function Workspace() {
         setProjects(await fetchAllPages('projects/'))
       }
 
-      if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'tasks', 'tickets'].includes(section)) {
+      if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'archived-projects', 'tasks', 'tickets'].includes(section)) {
         setClients(await fetchAllPages('clients/clients/'))
       }
 
-      if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'tasks', 'tickets', 'requests'].includes(section)) {
+      if (['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && ['projects', 'archived-projects', 'tasks', 'tickets', 'requests'].includes(section)) {
         try {
           setUsers(await fetchAllPages('auth/users/'))
         } catch {
@@ -329,6 +333,30 @@ function Workspace() {
     try {
       await api.delete(`clients/clients/${item.id}/`)
       setNotice('Client deleted.')
+      await loadSection()
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
+  const archiveProject = async (item) => {
+    if (!window.confirm('Archive this project? It will be removed from active workspaces, but its payment and delivery history will be preserved.')) return
+    setError('')
+    try {
+      await api.post(`projects/${item.id}/archive/`)
+      setNotice('Project archived. Financial and delivery history has been preserved.')
+      await loadSection()
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
+  const restoreProject = async (item) => {
+    if (!window.confirm(`Restore "${item.name}" to active projects?`)) return
+    setError('')
+    try {
+      await api.post(`projects/${item.id}/restore/`)
+      setNotice('Project restored successfully.')
       await loadSection()
     } catch (requestError) {
       setError(errorMessage(requestError))
@@ -628,7 +656,8 @@ function Workspace() {
             <>
               {section === 'clients' && <ClientsView items={filteredData} onEdit={openForm} onDelete={removeClient} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
               {section === 'join-requests' && <JoinRequestsView items={filteredData} role={user.role} onReview={openJoinReview} />}
-              {section === 'projects' && <ProjectsView items={filteredData} clients={clients} users={users} user={user} onViewDetails={setProjectDetails} onEdit={openForm} onDelete={deleteResource} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
+              {section === 'projects' && <ProjectsView items={filteredData} clients={clients} users={users} user={user} onViewDetails={setProjectDetails} onEdit={openForm} onDelete={deleteResource} onArchive={archiveProject} canManage={['ADMIN', 'PROJECT_MANAGER'].includes(user.role)} canDelete={user.role === 'ADMIN'} />}
+              {section === 'archived-projects' && <ArchivedProjectsView items={filteredData} onRestore={restoreProject} onViewDetails={setProjectDetails} />
               {section === 'requests' && <RequestsView items={filteredData} role={user.role} onReview={openReview} onResubmit={(item) => { setResubmitTarget(item); setResubmitText('') }} onCancel={cancelProjectRequest} />}
               {section === 'tasks' && <TasksView items={filteredData} projects={projects} user={user} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} />}
               {section === 'tickets' && <TicketsView items={filteredData} projects={projects} role={user.role} onEdit={openForm} onDelete={deleteResource} onStatus={updateStatus} onComments={openTicketComments} />}
@@ -716,6 +745,7 @@ function getSectionDescription(section, role) {
     clients: 'Keep client organizations and contact details organized.',
     'join-requests': role === 'ADMIN' ? 'Review requests from client users to join a company.' : 'Request access to your company workspace and follow the review status.',
     projects: 'Track project ownership, delivery dates and progress.',
+    'archived-projects': 'Review archived projects and restore them when work needs to resume.',
     requests: role === 'ADMIN' ? 'Review incoming client project requests.' : 'Submit a project brief and follow its review status.',
     tasks: 'Plan work, manage priorities and keep delivery moving.',
     tickets: 'Coordinate client support requests and their resolution.',
