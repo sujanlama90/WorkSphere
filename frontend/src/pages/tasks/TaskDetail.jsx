@@ -351,7 +351,7 @@ function TaskDetail() {
                                 </h1>
 
                                 <p className="text-slate-500 mt-3">
-                                    Project #{task.project}
+                                    {task.project_name || `Project #${task.project}`}
                                 </p>
                             </div>
 
@@ -392,12 +392,12 @@ function TaskDetail() {
 
                         <div className="grid sm:grid-cols-2 gap-5 mt-8">
 
-                            <InfoItem icon={FolderKanban} label="Project" value={`Project #${task.project}`} />
+                            <InfoItem icon={FolderKanban} label="Project" value={task.project_name || `Project #${task.project}`} />
 
                             <InfoItem
                                 icon={User}
                                 label="Assigned Employee"
-                                value={task.assigned_to ? `User #${task.assigned_to}` : 'Unassigned'}
+                                value={task.assigned_to_name || (task.assigned_to ? `User #${task.assigned_to}` : 'Unassigned')}
                             />
 
                             <InfoItem icon={Flag} label="Priority" value={task.priority} />
