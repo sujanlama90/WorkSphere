@@ -33,7 +33,8 @@ class PaymentReportExportView(APIView):
         elif user.role == 'PROJECT_MANAGER':
 
             projects = Project.objects.filter(
-                project_manager=user
+                project_manager=user,
+                is_archived=False
             )
 
         else:
