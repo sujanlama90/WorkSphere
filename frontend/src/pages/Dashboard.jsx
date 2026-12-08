@@ -115,11 +115,11 @@ function Dashboard() {
       setLoading(false)
       setRefreshing(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadDashboard()
-  }, [])
+  }, [loadDashboard])
 
   const copy = roleCopy[user?.role] || roleCopy.CLIENT
   const metrics = useMemo(() => metricConfig.filter((metric) => metric.roles.includes(user?.role)), [user])
