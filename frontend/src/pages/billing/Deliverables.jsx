@@ -3,6 +3,20 @@ import { Download, FileArchive, FileText, Plus, RefreshCw, ShieldCheck, UploadCl
 import api from '../../api/axios'
 
 const rows = (value) => Array.isArray(value) ? value : value?.results || []
+const fetchAllPages = async (endpoint) => {
+  const items = []
+  let next = endpoint
+  while (next) {
+    const response = await api.get(next)
+    if (Array.isArray(response.data)) {
+      items.push(...response.data)
+      break
+    }
+    items.push(...(response.data?.results || []))
+    next = response.data?.next || null
+  }
+  return items
+}
 const date = (value) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium' }) : '—'
 const errorText = (error) => error.response?.data?.detail || error.response?.data?.project?.[0] || error.response?.data?.file?.[0] || error.message || 'Request failed.'
 
@@ -23,16 +37,16 @@ function Deliverables() {
     setLoading(true)
     setError('')
     try {
-      const [profile, projectResponse, deliverableResponse, paymentResponse] = await Promise.all([
+      const [profile, projectItems, deliverableItems, paymentItems] = await Promise.all([
         api.get('auth/profile/'),
-        api.get('projects/'),
-        api.get('projects/deliverables/'),
-        api.get('payments/history/'),
+        fetchAllPages('projects/'),
+        fetchAllPages('projects/deliverables/'),
+        fetchAllPages('payments/history/'),
       ])
       setUser(profile.data)
-      setProjects(rows(projectResponse.data))
-      setItems(rows(deliverableResponse.data))
-      setPayments(rows(paymentResponse.data))
+      setProjects(projectItems)
+      setItems(deliverableItems)
+      setPayments(paymentItems)
     } catch (requestError) {
       setError(errorText(requestError))
     } finally {
