@@ -46,12 +46,18 @@ class ProjectSerializer(serializers.ModelSerializer):
             'deadline',
             'status',
             'priority',
+            'is_archived',
+            'archived_at',
+            'archived_by',
             'created_at',
             'updated_at',
         ]
 
         read_only_fields = [
             'id',
+            'is_archived',
+            'archived_at',
+            'archived_by',
             'client_user',
             'client_user_name',
             'created_at',
