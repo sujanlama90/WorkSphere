@@ -171,7 +171,8 @@ class ProjectDeliverableViewSet(ModelViewSet):
 
         if user.role == User.Role.PROJECT_MANAGER:
             return fully_paid.filter(
-                project__project_manager=user
+                project__project_manager=user,
+                project__is_archived=False
             )
 
         if user.role == User.Role.CLIENT:
