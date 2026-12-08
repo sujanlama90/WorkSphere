@@ -123,10 +123,10 @@ function PaymentResult() {
             </div>
 
             <Link
-              to="/"
+              to="/workspace/payments"
               className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-100"
             >
-              <ArrowLeft size={17} /> Back to Home
+              <ArrowLeft size={17} /> Back to Payment Center
             </Link>
           </div>
         </section>
