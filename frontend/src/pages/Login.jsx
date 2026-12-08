@@ -239,6 +239,9 @@ function Login() {
                                 <label className="text-sm font-semibold text-slate-700">
                                     Password
                                 </label>
+                                <Link to="/forgot-password" className="text-xs font-semibold text-blue-600 transition hover:text-blue-700 hover:underline">
+                                    Forgot password?
+                                </Link>
                             </div>
 
                             <div className="flex items-center rounded-xl border border-slate-200 bg-slate-50 px-4 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10">
