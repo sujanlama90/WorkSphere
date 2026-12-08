@@ -17,8 +17,6 @@ import {
 } from 'lucide-react'
 import api from '../api/axios'
 
-const listData = (payload) => Array.isArray(payload) ? payload : payload?.results || []
-
 const fetchAllPages = async (endpoint) => {
   const items = []
   let next = endpoint
