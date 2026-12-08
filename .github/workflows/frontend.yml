@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - main
+      - frontend-redesign
     paths:
       - "frontend/**"
       - ".github/workflows/frontend.yml"
