@@ -32,7 +32,7 @@ const groups = [
       { label: 'Projects', path: '/workspace/projects', icon: FolderKanban, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
       { label: 'My projects', path: '/manager/my-projects', icon: FolderKanban, roles: ['PROJECT_MANAGER'] },
       { label: 'Project requests', path: '/workspace/requests', icon: FileText, roles: ['ADMIN', 'CLIENT'] },
-      { label: 'Tasks', path: '/workspace/tasks', icon: CheckSquare, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+      { label: 'Tasks', path: '/workspace/tasks', icon: CheckSquare, roles: ['ADMIN', 'PROJECT_MANAGER', 'CLIENT'] },
       { label: 'My tasks', path: '/employee/my-tasks', icon: CheckSquare, roles: ['EMPLOYEE'] },
       { label: 'Support tickets', path: '/workspace/tickets', icon: Ticket, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
       { label: 'Notifications', path: '/workspace/notifications', icon: Bell, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
