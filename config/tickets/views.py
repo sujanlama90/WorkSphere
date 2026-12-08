@@ -144,7 +144,7 @@ class TicketViewSet(ModelViewSet):
             'project__client_user',
             'created_by',
             'assigned_to',
-        ).filter(ticket__project__is_archived=False)
+        ).filter(project__is_archived=False)
 
         if user.role == User.Role.ADMIN:
             return queryset.order_by('-created_at')
@@ -394,7 +394,7 @@ class TicketCommentViewSet(ModelViewSet):
             'ticket__project__client_user',
             'ticket__assigned_to',
             'user',
-        ).filter(project__is_archived=False)
+        ).filter(ticket__project__is_archived=False)
 
         if user.role == User.Role.ADMIN:
             return queryset.order_by('-created_at')
@@ -527,7 +527,7 @@ class TicketAttachmentViewSet(ModelViewSet):
             'ticket__project__client_user',
             'ticket__assigned_to',
             'uploaded_by',
-        )
+        ).filter(ticket__project__is_archived=False)
 
         if user.role == User.Role.ADMIN:
             return queryset.order_by('-uploaded_at')
