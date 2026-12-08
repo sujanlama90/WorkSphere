@@ -123,7 +123,7 @@ class TimeTrackingAPITestCase(APITestCase):
 
     # ---------------- START TIMER TESTS ----------------
 
-    def test_admin_can_start_timer(self):
+    def test_admin_cannot_start_timer(self):
 
         self.client.force_authenticate(self.admin)
 
@@ -131,21 +131,16 @@ class TimeTrackingAPITestCase(APITestCase):
             self.start_url,
             {
                 "task": self.task.id,
-                "description": "Working on login API"
+                "description": "Trying to track employee work"
             }
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-
-        self.assertTrue(
-            TimeEntry.objects.filter(
-                user=self.admin,
-                task=self.task,
-                end_time__isnull=True
-            ).exists()
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(
+            TimeEntry.objects.filter(user=self.admin).exists()
         )
 
-    def test_project_manager_can_start_timer_on_own_project(self):
+    def test_project_manager_cannot_start_timer_on_own_project(self):
 
         self.client.force_authenticate(self.manager)
 
@@ -154,7 +149,10 @@ class TimeTrackingAPITestCase(APITestCase):
             {"task": self.task.id}
         )
 
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(
+            TimeEntry.objects.filter(user=self.manager).exists()
+        )
 
     def test_project_manager_cannot_start_timer_on_other_project(self):
 
