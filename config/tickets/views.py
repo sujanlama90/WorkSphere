@@ -394,7 +394,7 @@ class TicketCommentViewSet(ModelViewSet):
             'ticket__project__client_user',
             'ticket__assigned_to',
             'user',
-        )
+        ).filter(project__is_archived=False)
 
         if user.role == User.Role.ADMIN:
             return queryset.order_by('-created_at')
