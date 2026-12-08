@@ -213,7 +213,7 @@ class TaskViewSet(ModelViewSet):
             'project__project_manager',
             'assigned_to',
             'created_by'
-        ).order_by('-created_at')
+        ).filter(project__is_archived=False).order_by('-created_at')
 
         if user.role == User.Role.ADMIN:
             return queryset
