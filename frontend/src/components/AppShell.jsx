@@ -180,7 +180,7 @@ function AppShell() {
   const roleLabel = user.role?.replaceAll('_', ' ').toLowerCase()
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb] text-slate-900">
+    <div className="ws-app-shell min-h-screen bg-[#f5f7fb] text-slate-900">
       {mobileOpen && <button aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="fixed inset-0 z-40 bg-slate-950/55 backdrop-blur-[2px] lg:hidden" />}
 
       <aside className={`fixed inset-y-0 left-0 z-50 flex flex-col border-r border-white/5 bg-[#111827] text-white shadow-2xl shadow-slate-950/10 transition-all duration-300 ${collapsed ? 'w-[88px]' : 'w-[272px]'} ${mobileOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0`}>
