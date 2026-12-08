@@ -373,23 +373,35 @@ class ProjectViewSet(ModelViewSet):
                 )
             })
 
+        locked_instance = Project.objects.select_for_update().get(
+            pk=instance.pk
+        )
+        if Payment.objects.filter(project=locked_instance).exists():
+            raise ValidationError({
+                "detail": (
+                    "This project has payment records and cannot be permanently "
+                    "deleted. Archive the project instead."
+                )
+            })
+
+        # Write the audit entry before deletion. The atomic transaction rolls
+        # it back automatically if a protected related record blocks deletion.
+        create_audit_log(
+            request=self.request,
+            action='DELETE',
+            instance=locked_instance,
+            description=f"Permanently deleted project '{locked_instance.name}'."
+        )
+
         try:
-            instance_name = instance.name
-            super().perform_destroy(instance)
+            super().perform_destroy(locked_instance)
         except ProtectedError:
             raise ValidationError({
                 "detail": (
                     "This project has protected delivery records and cannot be "
-                    "permanently deleted. Keep it in the workspace instead."
+                    "permanently deleted. Archive it instead."
                 )
             })
-
-        create_audit_log(
-            request=self.request,
-            action='DELETE',
-            instance=instance,
-            description=f"Permanently deleted project '{instance_name}'."
-        )
 
     # --------------------------------------------------
     # ARCHIVED PROJECTS (ADMIN ONLY)
@@ -409,6 +421,7 @@ class ProjectViewSet(ModelViewSet):
     @transaction.atomic
     def archive(self, request, pk=None):
         project = self.get_object()
+        project = Project.objects.select_for_update().get(pk=project.pk)
 
         if not Payment.objects.filter(project=project).exists():
             return Response(
