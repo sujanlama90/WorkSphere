@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from .models import Task, Comment, TaskAttachment, TaskActivity
 from accounts.models import User
+from accounts.serailizer import ProfilePictureURLField
 
 
 class TaskSerializer(serializers.ModelSerializer):
@@ -196,6 +197,10 @@ class TaskSerializer(serializers.ModelSerializer):
 class CommentSerializer(serializers.ModelSerializer):
 
     user = serializers.StringRelatedField(read_only=True)
+    user_profile_picture_url = ProfilePictureURLField(
+        source='user.profile_picture',
+        read_only=True
+    )
 
     class Meta:
         model = Comment
@@ -203,6 +208,7 @@ class CommentSerializer(serializers.ModelSerializer):
             'id',
             'task',
             'user',
+            'user_profile_picture_url',
             'message',
             'created_at',
             'updated_at',
