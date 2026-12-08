@@ -10,6 +10,21 @@ import {
 
 import api from '../../api/axios'
 
+const fetchAllPages = async (endpoint) => {
+    const items = []
+    let next = endpoint
+    while (next) {
+        const response = await api.get(next)
+        if (Array.isArray(response.data)) {
+            items.push(...response.data)
+            break
+        }
+        items.push(...(response.data?.results || []))
+        next = response.data?.next || null
+    }
+    return items
+}
+
 const roles = [
     'ADMIN',
     'PROJECT_MANAGER',
@@ -63,13 +78,13 @@ function AdminUsers() {
         setError('')
 
         try {
-            const [usersResponse, clientsResponse] = await Promise.all([
-                api.get('auth/users/'),
-                api.get('clients/clients/'),
+            const [userItems, clientItems] = await Promise.all([
+                fetchAllPages('auth/users/'),
+                fetchAllPages('clients/clients/'),
             ])
 
-            setUsers(usersResponse.data.results || usersResponse.data)
-            setClients(clientsResponse.data.results || clientsResponse.data)
+            setUsers(userItems)
+            setClients(clientItems)
 
         } catch (err) {
             if (err.response?.status === 403) {
