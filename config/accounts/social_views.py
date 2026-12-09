@@ -24,6 +24,31 @@ from .views import create_account_audit_log
 
 SOCIAL_LOGIN_CODE_PREFIX = "worksphere:social-login:"
 
+class GoogleSocialAuthStartView(View):
+    """Bridge a browser GET into social-auth's CSRF-protected POST begin view."""
+
+    @method_decorator(ensure_csrf_cookie)
+    def get(self, request):
+        begin_url = reverse(
+            f"{settings.SOCIAL_AUTH_URL_NAMESPACE}:begin",
+            args=("google-oauth2",),
+        )
+        csrf_token = get_token(request)
+        html = f"""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Connecting to Google</title></head>
+<body>
+    <p>Connecting securely to Google...</p>
+    <form id="google-social-auth-form" method="post" action="{escape(begin_url)}">
+        <input type="hidden" name="csrfmiddlewaretoken" value="{escape(csrf_token)}">
+        <noscript><button type="submit">Continue with Google</button></noscript>
+    </form>
+    <script>document.getElementById("google-social-auth-form").submit();</script>
+</body>
+</html>"""
+        return HttpResponse(html)
+
+
 
 class SocialLoginCompleteView(View):
     """Issue a short-lived, one-time code after the OAuth callback."""
