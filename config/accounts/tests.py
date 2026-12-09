@@ -11,6 +11,11 @@ from rest_framework.test import APITestCase
 from rest_framework import status
 
 from .models import User
+from .pipeline import (
+    associate_by_email,
+    create_worksphere_user,
+    require_verified_google_email,
+)
 
 
 # =====================================================
@@ -753,111 +758,95 @@ class AccountThrottlingAPITestCase(APITestCase):
 
 
 
+
 # =====================================================
-# GOOGLE LOGIN PIPELINE TESTS
+# GOOGLE SOCIAL AUTH PIPELINE TESTS
 # =====================================================
 
-class GoogleLoginAPITestCase(APITestCase):
+class GoogleSocialAuthPipelineTests(APITestCase):
 
     def setUp(self):
         cache.clear()
-        self.url = reverse('google-login')
-        self.google_payload = {
-            'email': 'new.google@example.com',
-            'email_verified': True,
-            'given_name': 'Google',
-            'family_name': 'User',
-        }
 
-    @patch('accounts.google_views.verify_google_credential')
-    def test_first_google_login_creates_client_account(self, verify):
-        verify.return_value = self.google_payload
+        class GoogleBackend:
+            name = "google-oauth2"
 
-        response = self.client.post(
-            self.url,
-            {'credential': 'valid-google-id-token'},
-            format='json'
+        self.backend = GoogleBackend()
+
+    def test_existing_manual_account_is_reused_by_case_insensitive_email(self):
+        existing = User.objects.create_user(
+            username="manualemployee",
+            email="Google.User@example.com",
+            password="ExistingPassword@2026",
+            role=User.Role.EMPLOYEE,
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIn('access', response.data)
-        self.assertIn('refresh', response.data)
+        result = associate_by_email(
+            strategy=None,
+            details={"email": "google.user@example.com"},
+            backend=self.backend,
+            uid="google-uid-1",
+        )
 
-        user = User.objects.get(email='new.google@example.com')
+        self.assertEqual(result["user"].pk, existing.pk)
+        existing.refresh_from_db()
+        self.assertEqual(existing.role, User.Role.EMPLOYEE)
+        self.assertTrue(existing.check_password("ExistingPassword@2026"))
+
+    def test_first_google_account_is_created_as_client_without_company(self):
+        result = create_worksphere_user(
+            strategy=None,
+            details={
+                "email": "first.google@example.com",
+                "first_name": "Google",
+                "last_name": "Client",
+            },
+            backend=self.backend,
+            username="first.google",
+        )
+
+        user = result["user"]
+        self.assertEqual(user.email, "first.google@example.com")
         self.assertEqual(user.role, User.Role.CLIENT)
         self.assertIsNone(user.client)
         self.assertFalse(user.has_usable_password())
 
-    @patch('accounts.google_views.verify_google_credential')
-    def test_google_login_reuses_existing_manual_account_case_insensitively(self, verify):
+    def test_existing_account_is_not_modified_by_create_pipeline(self):
         existing = User.objects.create_user(
-            username='manualemployee',
-            email='New.Google@Example.com',
-            password='ExistingPassword@2026',
-            role=User.Role.EMPLOYEE,
-        )
-        verify.return_value = self.google_payload
-
-        response = self.client.post(
-            self.url,
-            {'credential': 'valid-google-id-token'},
-            format='json'
+            username="existingpm",
+            email="existing.pm@example.com",
+            password="ExistingPassword@2026",
+            role=User.Role.PROJECT_MANAGER,
         )
 
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(User.objects.filter(email__iexact='new.google@example.com').count(), 1)
+        result = create_worksphere_user(
+            strategy=None,
+            details={"email": "existing.pm@example.com"},
+            backend=self.backend,
+            user=existing,
+        )
 
         existing.refresh_from_db()
-        self.assertEqual(existing.role, User.Role.EMPLOYEE)
-        self.assertTrue(existing.check_password('ExistingPassword@2026'))
+        self.assertEqual(result["user"].pk, existing.pk)
+        self.assertEqual(existing.role, User.Role.PROJECT_MANAGER)
+        self.assertTrue(existing.check_password("ExistingPassword@2026"))
 
-    @patch('accounts.google_views.verify_google_credential')
-    def test_google_login_does_not_allow_unverified_email(self, verify):
-        verify.return_value = {
-            **self.google_payload,
-            'email_verified': False,
-        }
+    def test_unverified_google_email_is_rejected(self):
+        from social_core.exceptions import AuthForbidden
 
-        response = self.client.post(
-            self.url,
-            {'credential': 'unverified-google-id-token'},
-            format='json'
+        with self.assertRaises(AuthForbidden):
+            require_verified_google_email(
+                strategy=None,
+                backend=self.backend,
+                response={"email_verified": False},
+                details={"email": "unverified@example.com"},
+            )
+
+    def test_verified_google_email_is_accepted(self):
+        result = require_verified_google_email(
+            strategy=None,
+            backend=self.backend,
+            response={"email_verified": True},
+            details={"email": "verified@example.com"},
         )
-
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(User.objects.filter(email='new.google@example.com').exists())
-
-    @patch('accounts.google_views.verify_google_credential')
-    def test_inactive_existing_account_cannot_google_login(self, verify):
-        user = User.objects.create_user(
-            username='inactivegoogle',
-            email='new.google@example.com',
-            password='ExistingPassword@2026',
-            role=User.Role.CLIENT,
-            is_active=False,
-        )
-        verify.return_value = self.google_payload
-
-        response = self.client.post(
-            self.url,
-            {'credential': 'valid-google-id-token'},
-            format='json'
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
-        self.assertEqual(User.objects.filter(email__iexact='new.google@example.com').count(), 1)
-        user.refresh_from_db()
-        self.assertFalse(user.is_active)
-
-    @patch('accounts.google_views.verify_google_credential')
-    def test_invalid_google_token_is_rejected(self, verify):
-        verify.side_effect = ValueError('Invalid Google credential.')
-
-        response = self.client.post(
-            self.url,
-            {'credential': 'invalid-token'},
-            format='json'
-        )
-
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(User.objects.filter(email='new.google@example.com').exists())
+        self.assertEqual(result, {})
