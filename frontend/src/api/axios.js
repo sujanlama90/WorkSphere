@@ -19,7 +19,7 @@ api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('access_token')
 
-    if (token) {
+    if (token && !config.url?.includes('auth/social-login-exchange/')) {
       config.headers.Authorization = `Bearer ${token}`
     }
 
@@ -40,7 +40,8 @@ api.interceptors.response.use(
       !originalRequest._retry &&
       !originalRequest.url?.includes('auth/login/') &&
       !originalRequest.url?.includes('auth/register/') &&
-      !originalRequest.url?.includes('auth/token/refresh/')
+      !originalRequest.url?.includes('auth/token/refresh/') &&
+      !originalRequest.url?.includes('auth/social-login-exchange/')
     ) {
       originalRequest._retry = true
 
