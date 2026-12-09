@@ -401,12 +401,14 @@ SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = config(
     default=''
 )
 
+SOCIAL_AUTH_GOOGLE_OAUTH2_USE_UNIQUE_USER_ID = True
+
 SOCIAL_AUTH_PIPELINE = [
     'social_core.pipeline.social_auth.social_details',
     'social_core.pipeline.social_auth.social_uid',
     'social_core.pipeline.social_auth.auth_allowed',
-    'social_core.pipeline.social_auth.social_user',
     'accounts.pipeline.require_verified_google_email',
+    'accounts.pipeline.social_user_by_verified_email',
     'accounts.pipeline.associate_by_email',
     'social_core.pipeline.user.get_username',
     'accounts.pipeline.create_worksphere_user',
