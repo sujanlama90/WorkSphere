@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 
 from social_core.exceptions import AuthForbidden
@@ -67,13 +68,27 @@ def create_worksphere_user(strategy, details, backend, user=None, username=None,
         candidate = f"{base_username[:150 - len(suffix_text)]}{suffix_text}"
         suffix += 1
 
-    user = User.objects.create_user(
-        username=candidate,
-        email=email,
-        password=None,
-        first_name=(details.get("first_name") or "")[:150],
-        last_name=(details.get("last_name") or "")[:150],
-        role=User.Role.CLIENT,
-        client=None,
-    )
-    return {"user": user}
+    while True:
+        try:
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=candidate,
+                    email=email,
+                    password=None,
+                    first_name=(details.get("first_name") or "")[:150],
+                    last_name=(details.get("last_name") or "")[:150],
+                    role=User.Role.CLIENT,
+                    client=None,
+                )
+            return {"user": user}
+        except IntegrityError:
+            # Another callback may have created this email at the same time.
+            existing_user = User.objects.filter(email__iexact=email).first()
+            if existing_user:
+                if not existing_user.is_active:
+                    raise AuthForbidden(backend)
+                return {"user": existing_user}
+
+            suffix_text = f"_{suffix}"
+            candidate = f"{base_username[:150 - len(suffix_text)]}{suffix_text}"
+            suffix += 1
