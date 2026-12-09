@@ -1003,6 +1003,24 @@ class ProjectRequestAPITestCase(APITestCase):
             ProjectRequest.Status.PENDING
         )
 
+    def test_client_cannot_submit_project_request_with_past_expected_start_date(self):
+        self.client.force_authenticate(user=self.client_user)
+
+        response = self.client.post(
+            self.list_url,
+            self.project_request_data(
+                expected_start_date=str(date.today() - timedelta(days=1))
+            ),
+            format='json'
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST
+        )
+        self.assertIn('expected_start_date', response.data)
+        self.assertEqual(ProjectRequest.objects.count(), 0)
+
     def test_unassigned_client_cannot_submit_project_request(self):
         self.client.force_authenticate(
             user=self.unassigned_client
