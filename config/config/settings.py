@@ -135,6 +135,7 @@ INSTALLED_APPS = [
     'django_filters',
     'drf_yasg',
     'corsheaders',
+    'social_django',
 ]
 
 
@@ -149,6 +150,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'social_django.middleware.SocialAuthExceptionMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -379,10 +381,42 @@ FRONTEND_URL = config(
     default='http://localhost:5173'
 )
 
-GOOGLE_CLIENT_ID = config(
-    'GOOGLE_CLIENT_ID',
+AUTHENTICATION_BACKENDS = [
+    'social_core.backends.google.GoogleOAuth2',
+    'django.contrib.auth.backends.ModelBackend',
+]
+
+SOCIAL_AUTH_URL_NAMESPACE = config(
+    'SOCIAL_AUTH_URL_NAMESPACE',
+    default='social'
+)
+
+SOCIAL_AUTH_GOOGLE_OAUTH2_KEY = config(
+    'SOCIAL_AUTH_GOOGLE_OAUTH2_KEY',
     default=''
 )
+
+SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET = config(
+    'SOCIAL_AUTH_GOOGLE_OAUTH2_SECRET',
+    default=''
+)
+
+SOCIAL_AUTH_PIPELINE = [
+    'social_core.pipeline.social_auth.social_details',
+    'social_core.pipeline.social_auth.social_uid',
+    'social_core.pipeline.social_auth.auth_allowed',
+    'social_core.pipeline.social_auth.social_user',
+    'accounts.pipeline.require_verified_google_email',
+    'accounts.pipeline.associate_by_email',
+    'social_core.pipeline.user.get_username',
+    'accounts.pipeline.create_worksphere_user',
+    'social_core.pipeline.social_auth.associate_user',
+    'social_core.pipeline.social_auth.load_extra_data',
+]
+
+SOCIAL_AUTH_LOGIN_REDIRECT_URL = '/api/auth/social-login-complete/'
+SOCIAL_AUTH_LOGIN_ERROR_URL = f'{FRONTEND_URL.rstrip("/")}/login?google_error=1'
+SOCIAL_AUTH_GOOGLE_OAUTH2_SCOPE = ['openid', 'email', 'profile']
 
 
 # --------------------------------------------------
