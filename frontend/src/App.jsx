@@ -8,6 +8,7 @@ import AppShell from './components/AppShell'
 
 const Landing = lazy(() => import('./pages/Landing'))
 const Login = lazy(() => import('./pages/Login'))
+const SocialAuthCallback = lazy(() => import('./pages/SocialAuthCallback'))
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
 const Register = lazy(() => import('./pages/Register'))
@@ -29,6 +30,7 @@ function App() {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/payment-result" element={<PaymentResult />} />
+        <Route path="/auth/callback" element={<SocialAuthCallback />} />
 
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
