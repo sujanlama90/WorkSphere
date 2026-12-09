@@ -1,5 +1,5 @@
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
     Eye,
@@ -24,85 +24,19 @@ function Login() {
     const [showPassword, setShowPassword] = useState(false)
     const [errors, setErrors] = useState({})
     const [loading, setLoading] = useState(false)
-    const [googleLoading, setGoogleLoading] = useState(false)
-    const googleButtonRef = useRef(null)
-    const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
-
+    const apiBaseURL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/'
+    const apiRoot = apiBaseURL.replace(/\/api\/?$/, '')
 
     useEffect(() => {
-        if (!googleClientId || !googleButtonRef.current) return
-
-        let cancelled = false
-        let script = document.getElementById('google-identity-services')
-
-        const renderGoogleButton = () => {
-            if (
-                cancelled ||
-                !window.google?.accounts?.id ||
-                !googleButtonRef.current
-            ) return
-
-            window.google.accounts.id.initialize({
-                client_id: googleClientId,
-                callback: async (googleResponse) => {
-                    if (!googleResponse?.credential) {
-                        setErrors({ general: 'Google sign-in could not be completed.' })
-                        return
-                    }
-
-                    setErrors({})
-                    setGoogleLoading(true)
-
-                    try {
-                        const response = await api.post('auth/google/', {
-                            credential: googleResponse.credential,
-                        })
-
-                        localStorage.setItem('access_token', response.data.access)
-                        localStorage.setItem('refresh_token', response.data.refresh)
-                        navigate('/dashboard', { replace: true })
-                    } catch (error) {
-                        setErrors({
-                            general:
-                                error.response?.data?.detail ||
-                                'Google sign-in failed. Please try again.',
-                        })
-                    } finally {
-                        setGoogleLoading(false)
-                    }
-                },
-            })
-
-            window.google.accounts.id.renderButton(googleButtonRef.current, {
-                theme: 'outline',
-                size: 'large',
-                shape: 'rectangular',
-                text: 'continue_with',
-                width: 320,
-            })
+        const params = new URLSearchParams(window.location.search)
+        if (params.get('google_error')) {
+            setErrors({ general: 'Google sign-in failed. Please try again.' })
         }
+    }, [])
 
-        if (window.google?.accounts?.id) {
-            renderGoogleButton()
-        } else {
-            if (!script) {
-                script = document.createElement('script')
-                script.id = 'google-identity-services'
-                script.src = 'https://accounts.google.com/gsi/client'
-                script.async = true
-                script.defer = true
-                script.onload = renderGoogleButton
-                document.head.appendChild(script)
-            } else {
-                script.addEventListener('load', renderGoogleButton)
-            }
-        }
-
-        return () => {
-            cancelled = true
-            script?.removeEventListener('load', renderGoogleButton)
-        }
-    }, [googleClientId, navigate])
+    const handleGoogleLogin = () => {
+        window.location.assign(`${apiRoot}/social-auth/login/google-oauth2/`)
+    }
 
     const handleChange = (e) => {
         const { name, value } = e.target
@@ -389,20 +323,14 @@ function Login() {
                         <div className="h-px flex-1 bg-slate-200" />
                     </div>
 
-                    {googleClientId ? (
-                        <div className="flex min-h-10 justify-center">
-                            <div ref={googleButtonRef} />
-                            {googleLoading && (
-                                <span className="ml-3 self-center text-xs text-slate-500">
-                                    Signing in...
-                                </span>
-                            )}
-                        </div>
-                    ) : (
-                        <p className="text-center text-xs text-slate-400">
-                            Google sign-in will be available after configuration.
-                        </p>
-                    )}
+                    <button
+                        type="button"
+                        onClick={handleGoogleLogin}
+                        className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white py-3.5 text-sm font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-md"
+                    >
+                        <span className="text-lg font-bold text-blue-600">G</span>
+                        Continue with Google
+                    </button>
 
                     {/* Register Link */}
                     <div className="mt-9 border-t border-slate-100 pt-7 text-center">
