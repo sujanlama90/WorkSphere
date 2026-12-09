@@ -415,6 +415,16 @@ class TaskViewSet(ModelViewSet):
 
     def perform_destroy(self, instance):
 
+        if instance.status != Task.Status.TODO:
+            raise ValidationError({
+                "detail": "Only TODO tasks can be deleted. Tasks that have started or finished work must be preserved."
+            })
+
+        if instance.time_entries.exists():
+            raise ValidationError({
+                "detail": "This task has time-tracking records and cannot be deleted. Preserve its work history."
+            })
+
         create_audit_log(
             request=self.request,
             action='DELETE',
