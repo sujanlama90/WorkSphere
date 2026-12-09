@@ -21,6 +21,7 @@ class TaskPermission(BasePermission):
                 'create',
                 'update',
                 'partial_update',
+                'destroy',
             ]
 
         if user_role == 'EMPLOYEE':
@@ -43,10 +44,14 @@ class TaskPermission(BasePermission):
         user = request.user
 
         if user.role == 'ADMIN':
-            return True
+            return view.action != 'destroy' or obj.status == 'TODO'
 
         if user.role == 'PROJECT_MANAGER':
-            return obj.project.project_manager == user
+            if obj.project.project_manager != user:
+                return False
+            if view.action == 'destroy':
+                return obj.status == 'TODO'
+            return True
 
         if user.role == 'EMPLOYEE':
 
