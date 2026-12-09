@@ -908,6 +908,54 @@ class CommentAPITestCase(TaskAPITestCase):
             ).exists()
         )
 
+    def test_project_manager_can_delete_any_comment_in_own_project(self):
+
+        comment = Comment.objects.create(
+            task=self.task,
+            user=self.employee,
+            message="Employee comment"
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        url = reverse('comments-detail', args=[comment.id])
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Comment.objects.filter(id=comment.id).exists())
+
+    def test_project_manager_cannot_delete_comment_from_other_project(self):
+
+        comment = Comment.objects.create(
+            task=self.other_task,
+            user=self.other_employee,
+            message="Other project comment"
+        )
+
+        self.client.force_authenticate(self.manager)
+
+        url = reverse('comments-detail', args=[comment.id])
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Comment.objects.filter(id=comment.id).exists())
+
+    def test_employee_cannot_delete_another_users_comment(self):
+
+        comment = Comment.objects.create(
+            task=self.task,
+            user=self.manager,
+            message="Manager comment"
+        )
+
+        self.client.force_authenticate(self.employee)
+
+        url = reverse('comments-detail', args=[comment.id])
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(Comment.objects.filter(id=comment.id).exists())
+
     def test_employee_can_view_only_assigned_task_comments(self):
 
         Comment.objects.create(
