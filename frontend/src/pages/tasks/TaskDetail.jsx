@@ -16,7 +16,8 @@ import {
     Paperclip,
     FileText,
     Download,
-    Activity
+    Activity,
+    Trash2
 } from 'lucide-react'
 
 import api from '../../api/axios'
@@ -60,6 +61,7 @@ function TaskDetail() {
     const [uploadingAttachment, setUploadingAttachment] = useState(false)
     const [downloadingAttachment, setDownloadingAttachment] = useState(null)
     const [updating, setUpdating] = useState(false)
+    const [deletingTask, setDeletingTask] = useState(false)
 
     const [error, setError] = useState('')
     const [commentError, setCommentError] = useState('')
@@ -264,6 +266,29 @@ function TaskDetail() {
         }
     }
 
+    const handleDeleteTask = async () => {
+        if (!task || !user || !['ADMIN', 'PROJECT_MANAGER'].includes(user.role) || task.status !== 'TODO') return
+
+        const confirmed = window.confirm(
+            `Delete TODO task "${task.title}"? Its comments, attachments and activity records will also be removed. Tasks with time-tracking records cannot be deleted.`
+        )
+        if (!confirmed) return
+
+        try {
+            setDeletingTask(true)
+            setError('')
+            await api.delete(`tasks/${id}/`)
+            navigate('/workspace/tasks', { replace: true })
+        } catch (err) {
+            setError(
+                err.response?.data?.detail ||
+                'Unable to delete this task.'
+            )
+        } finally {
+            setDeletingTask(false)
+        }
+    }
+
     const getAllowedStatuses = () => {
         if (!task || !user) return []
 
@@ -367,7 +392,7 @@ function TaskDetail() {
                                 </p>
                             </div>
 
-                            <div className="flex flex-wrap gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                                 <span className={`px-3 py-1.5 rounded-full text-xs font-semibold ${statusStyles[task.status] || ''}`}>
                                     {task.status?.replace('_', ' ')}
                                 </span>
@@ -375,6 +400,18 @@ function TaskDetail() {
                                 <span className={`px-3 py-1.5 rounded-full text-xs font-semibold ${priorityStyles[task.priority] || ''}`}>
                                     {task.priority}
                                 </span>
+
+                                {user && ['ADMIN', 'PROJECT_MANAGER'].includes(user.role) && task.status === 'TODO' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleDeleteTask}
+                                        disabled={deletingTask}
+                                        className="inline-flex items-center gap-2 rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                                    >
+                                        <Trash2 size={14} />
+                                        {deletingTask ? 'Deleting...' : 'Delete task'}
+                                    </button>
+                                )}
                             </div>
                         </div>
                     </div>
