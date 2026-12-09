@@ -850,3 +850,54 @@ class GoogleSocialAuthPipelineTests(APITestCase):
             details={"email": "verified@example.com"},
         )
         self.assertEqual(result, {})
+
+
+
+class SocialLoginExchangeAPITestCase(APITestCase):
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user(
+            username="googleexchange",
+            email="exchange@example.com",
+            password=None,
+            role=User.Role.CLIENT,
+        )
+
+    def test_exchange_returns_jwt_and_code_can_only_be_used_once(self):
+        from .social_views import SOCIAL_LOGIN_CODE_PREFIX
+
+        code = "single-use-test-code"
+        cache.set(
+            f"{SOCIAL_LOGIN_CODE_PREFIX}{code}",
+            self.user.pk,
+            timeout=90,
+        )
+
+        url = reverse("social-login-exchange")
+        response = self.client.post(url, {"code": code}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
+
+        second_response = self.client.post(
+            url,
+            {"code": code},
+            format="json",
+        )
+        self.assertEqual(
+            second_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    def test_exchange_rejects_unknown_code(self):
+        response = self.client.post(
+            reverse("social-login-exchange"),
+            {"code": "unknown-code"},
+            format="json",
+        )
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
