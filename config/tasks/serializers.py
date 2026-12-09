@@ -197,6 +197,7 @@ class TaskSerializer(serializers.ModelSerializer):
 class CommentSerializer(serializers.ModelSerializer):
 
     user = serializers.StringRelatedField(read_only=True)
+    user_id = serializers.IntegerField(source='user.id', read_only=True)
     user_profile_picture_url = ProfilePictureURLField(
         source='user.profile_picture',
         read_only=True
@@ -208,6 +209,7 @@ class CommentSerializer(serializers.ModelSerializer):
             'id',
             'task',
             'user',
+            'user_id',
             'user_profile_picture_url',
             'message',
             'created_at',
