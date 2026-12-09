@@ -22,10 +22,16 @@ def require_verified_google_email(strategy, backend, response, details, *args, *
     return {}
 
 
-def associate_by_email(strategy, details, backend, uid, user=None, *args, **kwargs):
-    """Reuse matching WorkSphere accounts without changing their account data."""
-    if user:
-        return {"user": user}
+def social_user_by_verified_email(
+    strategy, backend, uid, details, *args, **kwargs
+):
+    """
+    Resolve an existing Google identity without trusting the browser's
+    currently authenticated Django session user.
+
+    A stale association whose WorkSphere email differs from Google's verified
+    email is removed; the WorkSphere user itself is never deleted or modified.
+    """
     if backend.name != "google-oauth2":
         return {}
 
@@ -33,12 +39,59 @@ def associate_by_email(strategy, details, backend, uid, user=None, *args, **kwar
     if not email:
         raise AuthForbidden(backend)
 
+    social = strategy.storage.user.get_social_auth(backend.name, uid)
+
+    if social:
+        linked_user = social.user
+        linked_email = (linked_user.email or "").strip().lower()
+
+        if linked_email == email:
+            if not linked_user.is_active:
+                raise AuthForbidden(backend)
+            return {
+                "social": social,
+                "user": linked_user,
+                "is_new": False,
+                "new_association": False,
+            }
+
+        # Repair only the incorrect Google-to-WorkSphere association.
+        # Never delete or modify the linked WorkSphere user.
+        social.delete()
+
+    # Ignore any user authenticated in the pre-existing Django session.
+    # Email association is handled by associate_by_email below.
+    return {
+        "social": None,
+        "user": None,
+        "is_new": True,
+        "new_association": True,
+    }
+
+
+def associate_by_email(strategy, details, backend, uid, user=None, *args, **kwargs):
+    """Reuse only the WorkSphere account whose email matches Google exactly."""
+    if backend.name != "google-oauth2":
+        return {}
+
+    email = (details.get("email") or "").strip().lower()
+    if not email:
+        raise AuthForbidden(backend)
+
+    # A user returned by the verified-identity resolver must also match email.
+    if user and (user.email or "").strip().lower() == email:
+        if not user.is_active:
+            raise AuthForbidden(backend)
+        return {"user": user}
+
+    # Never trust a pre-existing Django session user for a different Google email.
     existing_user = User.objects.filter(email__iexact=email).first()
     if existing_user:
         if not existing_user.is_active:
             raise AuthForbidden(backend)
         return {"user": existing_user}
-    return {}
+
+    return {"user": None}
 
 
 def create_worksphere_user(strategy, details, backend, user=None, username=None, *args, **kwargs):
