@@ -793,6 +793,47 @@ class GoogleSocialAuthPipelineTests(APITestCase):
         self.assertEqual(existing.role, User.Role.EMPLOYEE)
         self.assertTrue(existing.check_password("ExistingPassword@2026"))
 
+    def test_different_google_email_does_not_reuse_session_admin(self):
+        admin = User.objects.create_user(
+            username="sessionadmin",
+            email="admin@example.com",
+            password="AdminPassword@2026",
+            role=User.Role.ADMIN,
+            is_staff=True,
+        )
+
+        result = associate_by_email(
+            strategy=None,
+            details={"email": "brand.new.google@example.com"},
+            backend=self.backend,
+            uid="new-google-uid",
+            user=admin,
+        )
+
+        self.assertIsNone(result["user"])
+        admin.refresh_from_db()
+        self.assertEqual(admin.role, User.Role.ADMIN)
+
+    def test_matching_google_email_can_reuse_session_user(self):
+        existing = User.objects.create_user(
+            username="matchinguser",
+            email="matching@example.com",
+            password="ExistingPassword@2026",
+            role=User.Role.CLIENT,
+        )
+
+        result = associate_by_email(
+            strategy=None,
+            details={"email": "matching@example.com"},
+            backend=self.backend,
+            uid="matching-google-uid",
+            user=existing,
+        )
+
+        self.assertEqual(result["user"].pk, existing.pk)
+        existing.refresh_from_db()
+        self.assertEqual(existing.role, User.Role.CLIENT)
+
     def test_first_google_account_is_created_as_client_without_company(self):
         result = create_worksphere_user(
             strategy=None,
