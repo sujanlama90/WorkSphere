@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
+from accounts.social_views import SocialLoginCompleteView
 from django.conf.urls.static import static
 
 from rest_framework import permissions
@@ -43,7 +44,9 @@ schema_view = get_schema_view(
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/auth/social-login-complete/', SocialLoginCompleteView.as_view(), name='social-login-complete'),
     path('api/auth/', include('accounts.urls')),
+    path('social-auth/', include('social_django.urls', namespace='social')),
     path('api/clients/', include('clients.urls')),
     path('api/tickets/', include('tickets.urls')),
     path('api/core/', include('core.urls')),
