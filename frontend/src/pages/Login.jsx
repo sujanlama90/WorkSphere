@@ -35,7 +35,7 @@ function Login() {
     }, [])
 
     const handleGoogleLogin = () => {
-        window.location.assign(`${apiRoot}/social-auth/login/google-oauth2/`)
+        window.location.assign(`${apiRoot}/api/auth/google-login-start/`)
     }
 
     const handleChange = (e) => {
