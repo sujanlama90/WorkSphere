@@ -127,6 +127,11 @@ class CommentPermission(BasePermission):
         if request.method in SAFE_METHODS:
             return True
 
+        # Project Managers can moderate comments on their own projects.
+        if user.role == 'PROJECT_MANAGER' and request.method == 'DELETE':
+            return True
+
+        # Employees and Clients can delete only their own comments.
         return obj.user == user
 
 
