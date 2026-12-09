@@ -184,6 +184,7 @@ REST_FRAMEWORK = {
         'anon': '100/day',
         'user': '1000/day',
         'login': '5/minute',
+        'google_login': '5/minute',
         'register': '5/hour',
         'forgot_password': '3/hour',
         'reset_password': '5/hour',
@@ -376,6 +377,11 @@ ESEWA_FAILURE_URL = config(
 FRONTEND_URL = config(
     'FRONTEND_URL',
     default='http://localhost:5173'
+)
+
+GOOGLE_CLIENT_ID = config(
+    'GOOGLE_CLIENT_ID',
+    default=''
 )
 
 
