@@ -371,7 +371,10 @@ function Workspace() {
       tasks: 'tasks/',
       tickets: 'tickets/tickets/',
     }
-    if (!window.confirm(`Delete "${item.name || item.title}"? This cannot be undone.`)) return
+    const confirmation = section === 'tasks'
+      ? `Delete TODO task "${item.title}"? Its comments, attachments and activity records will also be removed. Tasks with time-tracking records cannot be deleted.`
+      : `Delete "${item.name || item.title}"? This cannot be undone.`
+    if (!window.confirm(confirmation)) return
     try {
       await api.delete(`${endpoints[section]}${item.id}/`)
       setNotice('Item deleted.')
@@ -848,7 +851,7 @@ function TasksView({ items, projects, user, onEdit, onDelete, onStatus }) {
     <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><CheckCircle2 size={20} /></span>
     <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><Link to={`/tasks/${item.id}`} className="font-bold hover:text-blue-700">{item.title}</Link><StatusPill value={item.status} /><StatusPill value={item.priority} /></div><p className="mt-1 line-clamp-1 text-xs text-slate-500">{item.description || 'No description'} · {projects.find((project) => project.id === item.project)?.name || `Project #${item.project}`}</p><p className="mt-2 flex items-center gap-1 text-xs text-slate-400"><CalendarDays size={13} />Due {item.due_date || 'date not set'}</p></div>
     {!mayManage && user.role === 'EMPLOYEE' && <select aria-label={`Update status for ${item.title}`} value={item.status} onChange={(event) => onStatus(item, event.target.value)} className="mt-3 rounded-lg border border-slate-200 px-2 py-2 text-xs sm:mt-0">{(item.status === 'TODO' ? ['TODO', 'IN_PROGRESS'] : item.status === 'IN_PROGRESS' ? ['IN_PROGRESS', 'IN_REVIEW'] : [item.status]).map((status) => <option key={status} value={status}>{displayStatus(status)}</option>)}</select>}
-    {mayManage && <div className="mt-3 flex gap-2 sm:mt-0"><button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Edit</button><button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600">Delete</button></div>}
+    {mayManage && <div className="mt-3 flex gap-2 sm:mt-0"><button onClick={() => onEdit(item)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold">Edit</button>{item.status === 'TODO' && <button onClick={() => onDelete(item)} className="rounded-lg border border-red-100 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50">Delete</button>}</div>}
   </article>)}<EmptyState show={!items.length} title="No tasks found" body="Tasks assigned to your workspace will show up here." /></div>
 }
 
