@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+from django.utils import timezone
 
 from .models import Project, ProjectRequest
 from accounts.models import User
@@ -323,6 +324,12 @@ class ProjectRequestSerializer(serializers.ModelSerializer):
 
         start_date = attrs.get('expected_start_date')
         deadline = attrs.get('expected_deadline')
+
+        if start_date and start_date < timezone.localdate():
+            raise serializers.ValidationError({
+                'expected_start_date':
+                    'Expected start date cannot be in the past.'
+            })
 
         if start_date and deadline and deadline < start_date:
             raise serializers.ValidationError({
