@@ -1,6 +1,8 @@
 from rest_framework.routers import DefaultRouter
 from django.urls import path
 
+from .google_views import GoogleLoginView
+
 from .views import (
     RegisterView,
     LoginView,
@@ -22,6 +24,7 @@ router.register('users', UserViewSet, basename='users')
 urlpatterns = [
     path('register/', RegisterView.as_view(), name='register'),
     path('login/', LoginView.as_view(), name='login'),
+    path('google/', GoogleLoginView.as_view(), name='google-login'),
     path('logout/', LogoutView.as_view(), name='logout'),
 
     path(
