@@ -62,6 +62,7 @@ function TaskDetail() {
     const [downloadingAttachment, setDownloadingAttachment] = useState(null)
     const [updating, setUpdating] = useState(false)
     const [deletingTask, setDeletingTask] = useState(false)
+    const [deletingComment, setDeletingComment] = useState(null)
 
     const [error, setError] = useState('')
     const [commentError, setCommentError] = useState('')
@@ -236,6 +237,34 @@ function TaskDetail() {
             )
         } finally {
             setPostingComment(false)
+        }
+    }
+
+    const handleDeleteComment = async (comment) => {
+        const canDelete = user && (
+            user.role === 'ADMIN' ||
+            user.role === 'PROJECT_MANAGER' ||
+            comment.user_id === user.id
+        )
+        if (!canDelete) return
+
+        const confirmed = window.confirm('Are you sure you want to delete this comment?')
+        if (!confirmed) return
+
+        try {
+            setDeletingComment(comment.id)
+            setCommentError('')
+            setSuccess('')
+            await api.delete(`tasks/comments/${comment.id}/`)
+            setComments(current => current.filter(item => item.id !== comment.id))
+            setSuccess('Comment deleted successfully!')
+        } catch (err) {
+            setCommentError(
+                err.response?.data?.detail ||
+                'Unable to delete this comment.'
+            )
+        } finally {
+            setDeletingComment(null)
         }
     }
 
@@ -650,6 +679,22 @@ function TaskDetail() {
                                                     </p>
                                                 </div>
                                             </div>
+
+                                            {user && (
+                                                user.role === 'ADMIN' ||
+                                                user.role === 'PROJECT_MANAGER' ||
+                                                comment.user_id === user.id
+                                            ) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleDeleteComment(comment)}
+                                                    disabled={deletingComment === comment.id}
+                                                    className="inline-flex items-center gap-1 self-start rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                                                >
+                                                    <Trash2 size={14} />
+                                                    {deletingComment === comment.id ? 'Deleting...' : 'Delete'}
+                                                </button>
+                                            )}
 
                                         </div>
 
