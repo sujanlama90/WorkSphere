@@ -327,7 +327,11 @@ function Dashboard() {
       <section>
         <SectionHeading title="Quick access" description="Go straight to the things you use most." />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {(user?.role === 'ADMIN' ? [
+          {(!hasCompany ? [
+            { label: 'Company access', detail: 'Request to join your organization', path: '/workspace/join-requests', icon: Users },
+            { label: 'Notifications', detail: 'Read account updates', path: '/workspace/notifications', icon: Ticket },
+            { label: 'My profile', detail: 'Manage your account details', path: '/profile', icon: BriefcaseBusiness },
+          ] : user?.role === 'ADMIN' ? [
             { label: 'Review requests', detail: 'Review new project briefs', path: '/workspace/requests', icon: FileText },
             { label: 'Manage users', detail: 'People and account access', path: '/admin/users', icon: Users },
             { label: 'Client directory', detail: 'Organizations and contacts', path: '/workspace/clients', icon: BriefcaseBusiness },
