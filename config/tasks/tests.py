@@ -1536,3 +1536,25 @@ class TaskWorkUpdateAPITestCase(APITestCase):
 
         self.assertEqual(patch_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
         self.assertEqual(delete_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+
+    def test_work_update_feed_returns_all_entries_without_page_limit(self):
+        self.task.status = Task.Status.IN_PROGRESS
+        self.task.save(update_fields=['status'])
+        TaskWorkUpdate.objects.bulk_create([
+            TaskWorkUpdate(
+                task=self.task,
+                employee=self.employee,
+                description=f'Progress update {index}'
+            )
+            for index in range(12)
+        ])
+
+        self.client.force_authenticate(user=self.client_user)
+        response = self.client.get(
+            self.work_update_url,
+            {'task': self.task.id}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 12)

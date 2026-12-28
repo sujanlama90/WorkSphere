@@ -5,7 +5,7 @@ from rest_framework import serializers
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Task, Comment, TaskAttachment, TaskActivity
+from .models import Task, Comment, TaskAttachment, TaskActivity, TaskWorkUpdate
 from accounts.models import User
 from accounts.serailizer import ProfilePictureURLField
 
@@ -429,7 +429,6 @@ class TaskWorkUpdateSerializer(serializers.ModelSerializer):
     employee_id = serializers.IntegerField(source='employee.id', read_only=True)
 
     class Meta:
-        from .models import TaskWorkUpdate
         model = TaskWorkUpdate
         fields = [
             'id',

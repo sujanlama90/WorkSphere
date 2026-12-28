@@ -783,6 +783,8 @@ class TaskWorkUpdateViewSet(ModelViewSet):
     serializer_class = TaskWorkUpdateSerializer
     permission_classes = [TaskWorkUpdatePermission]
     http_method_names = ['get', 'post', 'head', 'options']
+    # Return the complete task timeline without the global 10-item page limit.
+    pagination_class = None
 
     filter_backends = [
         DjangoFilterBackend,
