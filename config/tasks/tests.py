@@ -11,7 +11,7 @@ from rest_framework import status
 from accounts.models import User
 from clients.models import Client
 from projects.models import Project
-from tasks.models import Task, Comment, TaskAttachment, TaskActivity
+from tasks.models import Task, Comment, TaskAttachment, TaskActivity, TaskWorkUpdate
 from notifications.models import Notification
 from audit_logs.models import AuditLog
 from payments.models import Payment
@@ -1400,3 +1400,139 @@ class TaskActivityAPITestCase(TaskAPITestCase):
             response.status_code,
             status.HTTP_405_METHOD_NOT_ALLOWED
         )
+
+
+
+class TaskWorkUpdateAPITestCase(APITestCase):
+
+    def setUp(self):
+        # Reuse the established task fixtures without inheriting and
+        # rerunning every test from TaskAPITestCase.
+        TaskAPITestCase.setUp(self)
+        self.work_update_url = reverse('work-updates-list')
+
+    def post_update(self, task=None, description='Started login implementation.'):
+        return self.client.post(
+            self.work_update_url,
+            {
+                'task': (task or self.task).id,
+                'description': description,
+            },
+            format='json'
+        )
+
+    def test_assigned_employee_can_post_multiple_updates_in_progress(self):
+        self.task.status = Task.Status.IN_PROGRESS
+        self.task.save(update_fields=['status'])
+
+        self.client.force_authenticate(user=self.employee)
+        first = self.post_update()
+        second = self.post_update(description='Login API is now complete.')
+
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            TaskWorkUpdate.objects.filter(task=self.task).count(),
+            2
+        )
+
+    def test_employee_cannot_post_update_before_task_is_in_progress(self):
+        self.client.force_authenticate(user=self.employee)
+
+        response = self.post_update()
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(TaskWorkUpdate.objects.exists())
+
+    def test_employee_cannot_post_update_to_unassigned_task(self):
+        self.other_task.status = Task.Status.IN_PROGRESS
+        self.other_task.save(update_fields=['status'])
+
+        self.client.force_authenticate(user=self.employee)
+        response = self.post_update(task=self.other_task)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(TaskWorkUpdate.objects.exists())
+
+    def test_client_can_view_work_updates_but_cannot_post(self):
+        self.task.status = Task.Status.IN_PROGRESS
+        self.task.save(update_fields=['status'])
+        update = TaskWorkUpdate.objects.create(
+            task=self.task,
+            employee=self.employee,
+            description='Login API implementation started.'
+        )
+
+        self.client.force_authenticate(user=self.client_user)
+
+        list_response = self.client.get(
+            self.work_update_url,
+            {'task': self.task.id}
+        )
+        post_response = self.post_update()
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_response.data), 1)
+        self.assertEqual(list_response.data[0]['id'], update.id)
+        self.assertEqual(post_response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_project_manager_can_view_own_project_updates(self):
+        self.task.status = Task.Status.IN_PROGRESS
+        self.task.save(update_fields=['status'])
+        TaskWorkUpdate.objects.create(
+            task=self.task,
+            employee=self.employee,
+            description='Working on login validation.'
+        )
+
+        self.client.force_authenticate(user=self.manager)
+        response = self.client.get(
+            self.work_update_url,
+            {'task': self.task.id}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data), 1)
+
+    def test_employee_cannot_post_after_submitting_for_review(self):
+        self.task.status = Task.Status.IN_REVIEW
+        self.task.save(update_fields=['status'])
+
+        self.client.force_authenticate(user=self.employee)
+        response = self.post_update()
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(TaskWorkUpdate.objects.exists())
+
+    def test_employee_cannot_post_after_task_is_completed(self):
+        self.task.status = Task.Status.COMPLETED
+        self.task.save(update_fields=['status'])
+
+        self.client.force_authenticate(user=self.employee)
+        response = self.post_update()
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(TaskWorkUpdate.objects.exists())
+
+    def test_work_updates_are_read_only_after_creation(self):
+        self.task.status = Task.Status.IN_PROGRESS
+        self.task.save(update_fields=['status'])
+        update = TaskWorkUpdate.objects.create(
+            task=self.task,
+            employee=self.employee,
+            description='Working on login validation.'
+        )
+
+        self.client.force_authenticate(user=self.employee)
+
+        patch_response = self.client.patch(
+            reverse('work-updates-detail', args=[update.id]),
+            {'description': 'Changed update'},
+            format='json'
+        )
+        delete_response = self.client.delete(
+            reverse('work-updates-detail', args=[update.id])
+        )
+
+        self.assertEqual(patch_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertEqual(delete_response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)

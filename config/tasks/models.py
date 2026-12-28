@@ -111,6 +111,31 @@ class Comment(models.Model):
         return f"Comment by {self.user.username} on {self.task.title}"
 
 
+class TaskWorkUpdate(models.Model):
+
+    task = models.ForeignKey(
+        Task,
+        on_delete=models.CASCADE,
+        related_name='work_updates'
+    )
+
+    employee = models.ForeignKey(
+        User,
+        on_delete=models.PROTECT,
+        related_name='task_work_updates'
+    )
+
+    description = models.TextField()
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+
+    def __str__(self):
+        return f"Work update by {self.employee.username} on {self.task.title}"
+
+
 class TaskAttachment(models.Model):
 
     task = models.ForeignKey(

@@ -17,6 +17,7 @@ import {
     FileText,
     Download,
     Activity,
+    ClipboardList,
     Trash2
 } from 'lucide-react'
 
@@ -53,10 +54,14 @@ function TaskDetail() {
     const [commentText, setCommentText] = useState('')
     const [attachments, setAttachments] = useState([])
     const [activities, setActivities] = useState([])
+    const [workUpdates, setWorkUpdates] = useState([])
+    const [workUpdateText, setWorkUpdateText] = useState('')
     const [attachmentFile, setAttachmentFile] = useState(null)
 
     const [loading, setLoading] = useState(true)
     const [commentsLoading, setCommentsLoading] = useState(true)
+    const [workUpdatesLoading, setWorkUpdatesLoading] = useState(true)
+    const [postingWorkUpdate, setPostingWorkUpdate] = useState(false)
     const [postingComment, setPostingComment] = useState(false)
     const [uploadingAttachment, setUploadingAttachment] = useState(false)
     const [downloadingAttachment, setDownloadingAttachment] = useState(null)
@@ -66,6 +71,7 @@ function TaskDetail() {
 
     const [error, setError] = useState('')
     const [commentError, setCommentError] = useState('')
+    const [workUpdateError, setWorkUpdateError] = useState('')
     const [attachmentError, setAttachmentError] = useState('')
     const [success, setSuccess] = useState('')
 
@@ -118,6 +124,24 @@ function TaskDetail() {
         }
     }, [id])
 
+    const fetchWorkUpdates = useCallback(async () => {
+        try {
+            setWorkUpdatesLoading(true)
+            setWorkUpdateError('')
+            const response = await api.get('tasks/work-updates/', {
+                params: { task: id }
+            })
+            setWorkUpdates(response.data.results || response.data)
+        } catch (err) {
+            setWorkUpdateError(
+                err.response?.data?.detail ||
+                'Unable to load work progress updates.'
+            )
+        } finally {
+            setWorkUpdatesLoading(false)
+        }
+    }, [id])
+
     const fetchTaskExtras = useCallback(async (role) => {
         try {
             const activityRequest = api.get('tasks/activities/', { params: { task: id } })
@@ -151,11 +175,12 @@ function TaskDetail() {
             if (!active) return
             fetchTask()
             fetchComments()
+            fetchWorkUpdates()
             const profile = await fetchProfile()
             if (active) await fetchTaskExtras(profile?.role)
         })
         return () => { active = false }
-    }, [fetchComments, fetchProfile, fetchTask, fetchTaskExtras])
+    }, [fetchComments, fetchProfile, fetchTask, fetchTaskExtras, fetchWorkUpdates])
 
     const handleUploadAttachment = async (e) => {
         e.preventDefault()
@@ -204,6 +229,37 @@ function TaskDetail() {
             setDownloadingAttachment(null)
         }
     }
+    const handlePostWorkUpdate = async (e) => {
+        e.preventDefault()
+
+        if (!workUpdateText.trim()) {
+            setWorkUpdateError('Please describe the work you have completed.')
+            return
+        }
+
+        try {
+            setPostingWorkUpdate(true)
+            setWorkUpdateError('')
+            await api.post('tasks/work-updates/', {
+                task: Number(id),
+                description: workUpdateText.trim()
+            })
+            setWorkUpdateText('')
+            setSuccess('Work progress update posted successfully!')
+            await fetchWorkUpdates()
+        } catch (err) {
+            const errorData = err.response?.data
+            setWorkUpdateError(
+                errorData?.description?.[0] ||
+                errorData?.task?.[0] ||
+                errorData?.detail ||
+                'Unable to post work progress update.'
+            )
+        } finally {
+            setPostingWorkUpdate(false)
+        }
+    }
+
     const handlePostComment = async (e) => {
         e.preventDefault()
 
@@ -569,6 +625,101 @@ function TaskDetail() {
                             ))}
                             {activities.length === 0 && <p className="text-sm text-slate-400">No activity recorded yet.</p>}
                         </div>
+                    </div>
+                </section>
+
+                {/* Work Progress Updates */}
+                <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:p-8">
+                    <div className="mb-6 flex items-center gap-3">
+                        <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
+                            <ClipboardList size={22} />
+                        </div>
+                        <div>
+                            <h2 className="text-xl font-bold text-slate-900">Work Progress Updates</h2>
+                            <p className="text-sm text-slate-500">
+                                A running record of the work completed on this task.
+                            </p>
+                        </div>
+                    </div>
+
+                    {user?.role === 'EMPLOYEE' &&
+                        task.assigned_to === user.id &&
+                        task.status === 'IN_PROGRESS' && (
+                        <form onSubmit={handlePostWorkUpdate} className="mb-7">
+                            <label className="mb-2 block text-sm font-semibold text-slate-700">
+                                What work have you done?
+                            </label>
+                            <textarea
+                                value={workUpdateText}
+                                onChange={(event) => setWorkUpdateText(event.target.value)}
+                                rows={3}
+                                maxLength={5000}
+                                placeholder="Describe the work you have completed or what you are currently working on..."
+                                className="w-full resize-y rounded-xl border border-slate-200 p-4 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+                            />
+                            {workUpdateError && (
+                                <p className="mt-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+                                    {workUpdateError}
+                                </p>
+                            )}
+                            <div className="mt-3 flex justify-end">
+                                <button
+                                    type="submit"
+                                    disabled={postingWorkUpdate || !workUpdateText.trim()}
+                                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {postingWorkUpdate ? (
+                                        <>
+                                            <RefreshCw size={17} className="animate-spin" />
+                                            Posting...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Send size={17} />
+                                            Post Update
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    )}
+
+                    {user?.role === 'EMPLOYEE' && task.status !== 'IN_PROGRESS' && (
+                        <p className="mb-6 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">
+                            Work updates can be posted while the task is in progress. Posting is closed while the task is awaiting review or completed.
+                        </p>
+                    )}
+
+                    <div className="border-t border-slate-100 pt-6">
+                        <h3 className="mb-5 font-bold text-slate-900">
+                            Previous Updates ({workUpdates.length})
+                        </h3>
+
+                        {workUpdatesLoading ? (
+                            <div className="flex justify-center py-8">
+                                <RefreshCw className="animate-spin text-indigo-600" />
+                            </div>
+                        ) : workUpdateError && workUpdates.length === 0 ? (
+                            <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{workUpdateError}</p>
+                        ) : workUpdates.length === 0 ? (
+                            <div className="py-8 text-center">
+                                <ClipboardList size={34} className="mx-auto mb-3 text-slate-300" />
+                                <p className="font-medium text-slate-500">No work updates yet.</p>
+                                <p className="mt-1 text-sm text-slate-400">Employee updates will appear here.</p>
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                {workUpdates.map(update => (
+                                    <article key={update.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
+                                        <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                                            <p className="text-sm font-bold text-slate-800">{update.employee}</p>
+                                            <p className="text-xs text-slate-400">{formatDateTime(update.created_at)}</p>
+                                        </div>
+                                        <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{update.description}</p>
+                                    </article>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </section>
 

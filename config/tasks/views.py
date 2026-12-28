@@ -11,19 +11,21 @@ from rest_framework.decorators import action
 
 from django_filters.rest_framework import DjangoFilterBackend
 
-from .models import Task, Comment, TaskAttachment, TaskActivity
+from .models import Task, Comment, TaskAttachment, TaskActivity, TaskWorkUpdate
 from .serializers import (
     TaskSerializer,
     CommentSerializer,
     TaskAttachmentSerializer,
-    TaskActivitySerializer
+    TaskActivitySerializer,
+    TaskWorkUpdateSerializer
 )
 
 from .permissions import (
     TaskPermission,
     CommentPermission,
     TaskAttachmentPermission,
-    TaskActivityPermission
+    TaskActivityPermission,
+    TaskWorkUpdatePermission
 )
 
 from notifications.models import Notification
@@ -769,3 +771,61 @@ class TaskActivityViewSet(ModelViewSet):
             )
 
         return queryset.none()
+
+
+
+# ==================================================
+# TASK WORK PROGRESS UPDATES
+# ==================================================
+
+class TaskWorkUpdateViewSet(ModelViewSet):
+
+    serializer_class = TaskWorkUpdateSerializer
+    permission_classes = [TaskWorkUpdatePermission]
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    filter_backends = [
+        DjangoFilterBackend,
+        OrderingFilter,
+    ]
+
+    filterset_fields = ['task']
+    ordering_fields = ['created_at']
+    ordering = ['created_at']
+
+    def get_queryset(self):
+        user = self.request.user
+
+        queryset = TaskWorkUpdate.objects.select_related(
+            'task',
+            'task__project',
+            'task__project__client_user',
+            'task__project__project_manager',
+            'task__assigned_to',
+            'employee',
+        ).filter(
+            task__project__is_archived=False
+        )
+
+        if user.role == User.Role.ADMIN:
+            return queryset
+
+        if user.role == User.Role.PROJECT_MANAGER:
+            return queryset.filter(
+                task__project__project_manager=user
+            )
+
+        if user.role == User.Role.EMPLOYEE:
+            return queryset.filter(
+                task__assigned_to=user
+            )
+
+        if user.role == User.Role.CLIENT:
+            return queryset.filter(
+                task__project__client_user=user
+            )
+
+        return queryset.none()
+
+    def perform_create(self, serializer):
+        serializer.save(employee=self.request.user)

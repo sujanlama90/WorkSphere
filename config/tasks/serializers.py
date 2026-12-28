@@ -420,3 +420,67 @@ class TaskActivitySerializer(serializers.ModelSerializer):
             'description',
             'created_at',
         ]
+
+
+
+class TaskWorkUpdateSerializer(serializers.ModelSerializer):
+
+    employee = serializers.StringRelatedField(read_only=True)
+    employee_id = serializers.IntegerField(source='employee.id', read_only=True)
+
+    class Meta:
+        from .models import TaskWorkUpdate
+        model = TaskWorkUpdate
+        fields = [
+            'id',
+            'task',
+            'employee',
+            'employee_id',
+            'description',
+            'created_at',
+        ]
+        read_only_fields = [
+            'id',
+            'employee',
+            'employee_id',
+            'created_at',
+        ]
+
+    def validate_description(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError(
+                'Work update cannot be empty.'
+            )
+        return value
+
+    def validate(self, attrs):
+        request = self.context.get('request')
+        task = attrs.get('task')
+
+        if not request or not task:
+            return attrs
+
+        user = request.user
+
+        if task.project.is_archived:
+            raise serializers.ValidationError({
+                'task': 'Work updates cannot be added to archived projects.'
+            })
+
+        if user.role != User.Role.EMPLOYEE:
+            raise serializers.ValidationError({
+                'task': 'Only the assigned employee can post work updates.'
+            })
+
+        if task.assigned_to_id != user.id:
+            raise serializers.ValidationError({
+                'task': 'You can only post updates to your assigned tasks.'
+            })
+
+        if task.status != Task.Status.IN_PROGRESS:
+            raise serializers.ValidationError({
+                'task': 'Work updates can only be posted while the task is IN_PROGRESS.'
+            })
+
+        return attrs

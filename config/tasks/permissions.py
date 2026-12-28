@@ -199,3 +199,45 @@ class TaskActivityPermission(BasePermission):
             return obj.task.project.client_user == user
 
         return False
+
+
+
+class TaskWorkUpdatePermission(BasePermission):
+
+    def has_permission(self, request, view):
+        if not request.user.is_authenticated:
+            return False
+
+        if request.method in SAFE_METHODS:
+            return request.user.role in [
+                'ADMIN',
+                'PROJECT_MANAGER',
+                'EMPLOYEE',
+                'CLIENT',
+            ]
+
+        # Work updates are append-only and employees are the only authors.
+        return (
+            request.method == 'POST'
+            and request.user.role == 'EMPLOYEE'
+        )
+
+    def has_object_permission(self, request, view, obj):
+        if request.method not in SAFE_METHODS:
+            return False
+
+        user = request.user
+
+        if user.role == 'ADMIN':
+            return True
+
+        if user.role == 'PROJECT_MANAGER':
+            return obj.task.project.project_manager_id == user.id
+
+        if user.role == 'EMPLOYEE':
+            return obj.task.assigned_to_id == user.id
+
+        if user.role == 'CLIENT':
+            return obj.task.project.client_user_id == user.id
+
+        return False
