@@ -793,7 +793,7 @@ function ClientsView({ items, onEdit, onDelete, canManage, canDelete }) {
   </article>)}<EmptyState show={!items.length} title="No clients found" body="Create a client to start organizing projects by organization." /></div>
 }
 
-function ProjectsView({ items, clients, users, user, onViewDetails, onEdit, onDelete, onArchive, canManage, canDelete }) {
+function ProjectsView({ items, clients, user, onViewDetails, onEdit, onDelete, onArchive, canManage, canDelete }) {
   return <div className="grid gap-4 xl:grid-cols-2">{items.map((item) => <article key={item.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div className="flex items-start justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-violet-50 text-violet-700"><FolderKanban size={20} /></span><div><h3 className="font-bold">{item.name}</h3><p className="text-xs text-slate-500">{item.client_name || clients.find((client) => client.id === item.client)?.name || `Client #${item.client}`}{item.project_type && ` · ${displayStatus(item.project_type)}`}</p></div></div><StatusPill value={item.status} /></div>
     <p className="mt-4 line-clamp-2 text-sm leading-6 text-slate-600">{item.description || 'No project description provided.'}</p>
