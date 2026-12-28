@@ -6,17 +6,14 @@ function SocialAuthCallback() {
     const [searchParams] = useSearchParams()
     const navigate = useNavigate()
     const started = useRef(false)
-    const [error, setError] = useState('')
+    const code = searchParams.get('code')
+    const [error, setError] = useState(() =>
+        code ? '' : 'Google sign-in code is missing or expired.'
+    )
 
     useEffect(() => {
         if (started.current) return
         started.current = true
-
-        const code = searchParams.get('code')
-        if (!code) {
-            setError('Google sign-in code is missing or expired.')
-            return
-        }
 
         const exchangeCode = async () => {
             try {
@@ -33,7 +30,7 @@ function SocialAuthCallback() {
         }
 
         exchangeCode()
-    }, [navigate, searchParams])
+    }, [code, navigate])
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4">
