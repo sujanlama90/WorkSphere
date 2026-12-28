@@ -64,6 +64,12 @@ const groups = [
       { label: 'Notifications', path: '/workspace/notifications', icon: Bell, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
     ],
   },
+  {
+    label: 'Account',
+    items: [
+      { label: 'Change password', path: '/change-password', icon: LockKeyhole, roles: ['ADMIN', 'PROJECT_MANAGER', 'EMPLOYEE', 'CLIENT'] },
+    ],
+  },
 ]
 
 const pageTitles = {
