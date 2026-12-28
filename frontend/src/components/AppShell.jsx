@@ -108,7 +108,7 @@ const getTitle = (pathname) => {
 
 const initials = (user) => {
   const name = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username || 'User'
-  return name.split(/\\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')
+  return name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('')
 }
 
 function AppShell() {
