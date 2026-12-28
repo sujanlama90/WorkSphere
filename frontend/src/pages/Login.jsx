@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
     Eye,
@@ -22,20 +22,15 @@ function Login() {
     })
 
     const [showPassword, setShowPassword] = useState(false)
-    const [errors, setErrors] = useState({})
-    const [loading, setLoading] = useState(false)
-    const apiBaseURL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/'
-    const apiRoot = apiBaseURL.replace(/\/api\/?$/, '')
-
-    useEffect(() => {
+    const [errors, setErrors] = useState(() => {
         const params = new URLSearchParams(window.location.search)
-        if (params.get('google_error')) {
-            setErrors({ general: 'Google sign-in failed. Please try again.' })
-        }
-    }, [])
-
+        return params.get('google_error')
+            ? { general: 'Google sign-in failed. Please try again.' }
+            : {}
+    })
+    const [loading, setLoading] = useState(false)
     const handleGoogleLogin = () => {
-        window.location.assign(`${apiRoot}/api/auth/google-login-start/`)
+        window.location.assign('https://yoyo-dormitory-lesser.ngrok-free.dev/api/auth/google-login-start/')
     }
 
     const handleChange = (e) => {
